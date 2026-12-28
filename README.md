@@ -35,9 +35,12 @@ O instalador confere os arquivos antes de copiar e para se não forem os esperad
 
 ## O que ainda falta
 
-- Não há missões nem ponto de salvamento.
-- Os postes não iluminam, e os carros estacionados são só cenário.
+- Há paredes invisíveis, como ao lado dos postes, e prédios com os fundos flutuando.
+- Carros e pedestres surgem perto do jogador.
+- Não há missões nem ponto de salvamento, e os postes não iluminam.
 - Falta testar viadutos e pontes de carro, o lago, as bordas do mapa, a volta depois de morrer ou ser preso e sessões longas.
+
+O objetivo é trazer tudo do Supremo Motorista com cara de GTA San Andreas. Acompanhe pelo [roteiro](https://github.com/MatheusSaleh/brasilia-gta-sa/issues/21).
 
 ## Contribuir
 

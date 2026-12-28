@@ -1,0 +1,51 @@
+# Arquitetura
+
+## 1. Exportador (`exporter/`)
+
+`main.js` chama `createCity(1960, 7)` do Supremo Motorista (semente 1960; mês 7 = agosto, com ipês floridos) num navegador sem janela. `run.mjs` recebe o resultado e grava em `build/geo`:
+
+- `scene.json`: uma entrada por malha (`path`, `mats`, `count` de instâncias, `noCol`, `collider`, `surface`, `vis`), mais materiais, ruas (`roads`), endereços (`addresses`), marcos (`landmarks`), vagas da frota (`fleet`) e paradas.
+- `geo_N.bin`: posições, normais, UV, cores, índices, matrizes das instâncias e cor por instância, nessa ordem, a partir de `off`.
+- `tex_N.png`: texturas.
+
+`path` identifica o objeto. Os principais: `cidade/cidade-densa/...` (quadras, comércio, carros parados), `cidade/arvores/...`, `cidade/postes`, `cidade/ministerios`, `cidade/congresso`.
+
+## 2. Conversor (`conversor/converter.py`)
+
+Leva cerca de 50 s e segue estas etapas:
+
+1. Aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
+2. Calcula a luz do dia e da noite por vértice. `BRILHO = .5` compensa o pós-processamento do GTA.
+3. Divide triângulos com aresta maior que 90 m.
+4. Reparte tudo em **células de 128 m**. Cada célula vira:
+   - `bsbXXYY`: modelo próximo (HD), visível até 250 m, com a colisão;
+   - `lodXXYY`: modelo distante, visível até 1500 m, só com objetos maiores que 5 m;
+   - `bsaXXYY`: partes transparentes.
+5. Texturas usadas em 6 células ou mais vão para `bsbcom.txd`. As outras ficam no TXD da célula, que tem `bsbcom` como pai (`txdp`).
+6. Gera radar (`radar.py`) e rotas (`rotas.py`) e grava `brasilia.img`.
+
+### Colisão
+
+| No Supremo Motorista | No GTA |
+|---|---|
+| `noCollision` | sem colisão, exceto asfalto, que dá o tipo de piso |
+| `collider: 'pole'` | caixa fina. **Defeito conhecido:** usa o centro da malha, e o original usa a origem |
+| `collider: 'box'` ou caixa alinhada menor que 100 m | caixa |
+| resto | triângulos |
+
+### Rotas (`rotas.py`)
+
+Lê `roads` e gera nós de carro e de pedestre em 64 arquivos. A altura vem da superfície de asfalto mais alta no ponto, então ruas sob viadutos precisam de atenção. O Eixo Monumental é de mão única em cada pista.
+
+## 3. Instalador (`conversor/instalar.py`)
+
+1. Acha o GTA e confere, **em memória**, se script, textos e executável são compatíveis. Só depois grava algo.
+2. Copia o jogo. A pasta fica marcada com `brasilia-mod.json`, o que permite reinstalar por cima.
+3. Tira de `gta.dat` e dos IMG os modelos, colisões, posições e rotas das regiões de San Andreas. Os arquivos `generic`, `interior` e `leveldes` ficam: vegetação e objetos do jogo continuam disponíveis.
+4. Aplica mapa, água, horizonte (`timecyc`) e memória de streaming (`stream.ini`).
+5. Troca o começo do `main.scm`: CJ vestido na Esplanada, sem missões, cidades liberadas.
+6. Remenda o executável: pasta de usuário própria e correção do mouse.
+
+## 4. Pacote (`conversor/pacote.py`)
+
+Junta `build/mod`, `instalar.py`, `INSTALAR.bat` e o Python oficial embutido. A versão vem do arquivo `VERSAO`.

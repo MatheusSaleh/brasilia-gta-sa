@@ -1,0 +1,76 @@
+# Contexto para IAs e novos colaboradores
+
+Leia este arquivo inteiro antes de mexer no projeto. Os outros documentos são consulta.
+
+## O que é
+
+Mod de mapa para o **GTA San Andreas clássico de PC** que troca San Andreas por uma Brasília condensada (4,6 × 5,1 km). A cidade é gerada pelo código de outro projeto do mesmo autor, o [Supremo Motorista](https://github.com/MatheusSaleh/supremo-motorista) (three.js), e convertida para os formatos do GTA.
+
+**Objetivo:** levar para o GTA tudo o que existe no Supremo Motorista (corridas, facções, Dr. Caixeta, carreira, campanha), com aparência e jeito de GTA San Andreas. A ordem do trabalho está em [docs/PLANO.md](docs/PLANO.md) e nas [issues](https://github.com/MatheusSaleh/brasilia-gta-sa/issues).
+
+## Fluxo
+
+```
+Supremo Motorista (createCity)
+  → exporter/                build/geo   malhas, texturas e scene.json
+  → conversor/converter.py   build/mod   brasilia.img, .ide, .ipl, info.json
+  → conversor/instalar.py    cópia do GTA com o mod aplicado
+  → conversor/pacote.py      ZIP de Releases
+```
+
+`build/` não vai para o git. Os comandos completos estão em [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documentos
+
+| Arquivo | Quando ler |
+|---|---|
+| [docs/PLANO.md](docs/PLANO.md) | para escolher o que fazer e em que ordem |
+| [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | antes de mudar o conversor ou o instalador |
+| [docs/GTA-MOTOR.md](docs/GTA-MOTOR.md) | formatos, limites do motor e armadilhas já descobertas |
+| [docs/SUPREMO-NO-GTA.md](docs/SUPREMO-NO-GTA.md) | antes de criar missões ou regras de jogo |
+
+## Regras
+
+1. **Nenhum arquivo da Rockstar no repositório ou no ZIP**, original ou modificado: executável, `gta3.img`, `main.scm`, GXT, modelos, texturas, sons. Para usar um recurso do jogo, faça referência pelo nome ou monte-o na máquina do jogador, a partir do GTA dele, durante a instalação.
+2. **Nunca escreva na pasta do GTA original.** O instalador só lê dela e trabalha numa cópia. Não remova as travas de `instalar.py`.
+3. **Não toque nos saves e configurações do GTA original.** A cópia usa `Documentos\GTA Brasilia User Files`. Faça backup do `gta_sa.set` dessa pasta antes de testar e devolva depois.
+4. **Não altere o Supremo Motorista** a partir daqui. O exportador só lê. Mudança na cidade em si é um PR naquele repositório.
+5. **`instalar.py` usa só a biblioteca padrão do Python.** Ele roda no Python embutido do ZIP, sem numpy nem Pillow.
+6. **Remendos no executável são por assinatura de bytes**, com número exato de ocorrências, e não por endereço fixo. Se a assinatura não bater, avise e siga sem o remendo.
+7. Textos, commits e issues em português do Brasil.
+8. Instituições reais são só cenário. Personagens, ministros e empresas das missões são fictícios, como no Supremo Motorista.
+
+## Como verificar
+
+| Mudou | Rode |
+|---|---|
+| Geometria, colisão, posições | `converter.py`, `diagnostico.py`, `instalar.py`, `validar.py` e abra o jogo |
+| Instalador | instalação a partir do ZIP numa pasta nova, com espaço e acento no nome |
+| Início do jogo ou executável | `instalar.py --script` e abra o jogo |
+
+- `conversor/validar.py` confere estrutura e limites do motor. **Passar nele não prova que o jogo funciona.**
+- `conversor/diagnostico.py` mede postes fora do lugar, objetos flutuando e degraus nas ruas.
+- `conversor/testar.ps1` abre o jogo, envia teclas e mouse, tira fotos e fecha só o processo que abriu. Exemplo de plano: `"11 tecla 0D;13 tecla 0D;17 tecla 0D;25 foto rua;26 mouse 800 0;28 foto lado"`. As três primeiras teclas (Enter) passam pelo menu até o jogo.
+- `instalar.py --passeio` leva o CJ a pontos de `build/passeio.json` (`[[x, y, olhar_x, olhar_y, hora], ...]`). É só para teste: rode `--script` depois para tirar.
+
+Diga no PR o que você viu no jogo e o que não testou.
+
+## Coordenadas
+
+| | GTA | three.js (Supremo Motorista) |
+|---|---|---|
+| leste | `+x` | `−z` |
+| norte | `+y` | `−x` |
+| altura | `+z` | `+y` |
+
+Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária em `x=−960, y=0` e o CJ começa em `x=620, y=30`.
+
+## Estado atual (versão 0.1.1)
+
+**Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse.
+
+**Defeitos medidos:** 1.475 postes com a colisão a 1,18 m do poste visível; 206 objetos que encostam no chão de um lado e flutuam do outro, entre eles os 16 ministérios.
+
+**Não existe ainda:** missões, ponto de salvamento, luz nos postes, interiores além dos saguões térreos.
+
+**Não testado:** GTA 1.0, viadutos e pontes de carro, lago, bordas do mapa, morte e prisão, sessões longas, Alt+Tab.

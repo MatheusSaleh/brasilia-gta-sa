@@ -1,5 +1,7 @@
 # Como contribuir
 
+Usa uma IA para programar? Peça que ela leia o [AGENTS.md](AGENTS.md) primeiro. O que fazer está nas [issues](https://github.com/MatheusSaleh/brasilia-gta-sa/issues), e a ordem, em [docs/PLANO.md](docs/PLANO.md).
+
 ## Sem programar
 
 Jogue e abra uma issue com o que encontrou: lugar (de preferência com foto do mapa), o que aconteceu e a versão do seu GTA. O README lista o que ainda não foi testado.
@@ -38,6 +40,7 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 | `conversor/radar.py` | mapa do radar |
 | `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, horizonte e início do jogo |
 | `conversor/validar.py` | confere a cópia instalada e os limites do motor |
+| `conversor/diagnostico.py` | mede postes fora do lugar, objetos flutuando e degraus nas ruas |
 | `conversor/testar.ps1` | abre o jogo, envia teclas, tira fotos e fecha |
 | `conversor/pacote.py` | monta o ZIP de Releases |
 
