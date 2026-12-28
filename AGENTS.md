@@ -71,7 +71,7 @@ Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária 
 
 **Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse.
 
-**Defeitos medidos:** 206 objetos que encostam no chão de um lado e flutuam do outro, entre eles os 16 ministérios.
+**Defeitos medidos:** ladeira brusca no extremo leste do Eixo Monumental e desnível nas rampas dos viadutos do Eixão (`diagnostico.py`, seção 3).
 
 **Não existe ainda:** missões, ponto de salvamento, luz nos postes, interiores além dos saguões térreos.
 

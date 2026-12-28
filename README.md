@@ -35,7 +35,7 @@ O instalador confere os arquivos antes de copiar e para se não forem os esperad
 
 ## O que ainda falta
 
-- Há paredes invisíveis em alguns pontos e prédios com os fundos flutuando.
+- Há paredes invisíveis em alguns pontos.
 - Carros e pedestres surgem perto do jogador.
 - Não há missões nem ponto de salvamento, e os postes não iluminam.
 - Falta testar viadutos e pontes de carro, o lago, as bordas do mapa, a volta depois de morrer ou ser preso e sessões longas.

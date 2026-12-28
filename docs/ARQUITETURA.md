@@ -14,7 +14,7 @@
 
 Leva cerca de 50 s e segue estas etapas:
 
-1. Aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
+1. Apoia os prédios no terreno (`embasamento.py`, abaixo), aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
 2. Calcula a luz do dia e da noite por vértice. `BRILHO = .5` compensa o pós-processamento do GTA.
 3. Divide triângulos com aresta maior que 90 m.
 4. Reparte tudo em **células de 128 m**. Cada célula vira:
@@ -32,6 +32,19 @@ Leva cerca de 50 s e segue estas etapas:
 | `collider: 'pole'` | caixa fina na origem da instância, com raio `poleRadius` (padrão 0,22 m) × escala x, como o `poleShape` do original |
 | `collider: 'box'` ou caixa alinhada menor que 100 m | caixa |
 | resto | triângulos |
+
+### Embasamento (`embasamento.py`)
+
+O Supremo Motorista sobe cada prédio reto pela altura de um ponto só, então em ladeira um lado ficava no ar. Antes do laço de malhas, o conversor mede o terreno ao longo da base e acrescenta malhas `cidade/embasamento/...`, que ganham colisão, luz e modelo distante como as outras:
+
+| Prédio | Apoio |
+|---|---|
+| ministérios, comércio, QG, portarias, casas, quiosques | caixa de concreto 0,3 m mais larga, da base até 0,3 m abaixo do ponto mais baixo |
+| saguões | o piso, as paredes e os pilares da beira descem até o chão |
+| blocos sobre pilotis | cada pilar vai da laje ao chão |
+| blocos em que o pilar cresceria mais de 3 m | também uma plataforma, que devolve os 3 m de altura livre |
+
+O lado alto continua enterrado na ladeira, como no original. Prédio reto novo precisa entrar em `CHEIOS`; se faltar, `diagnostico.py` acusa.
 
 ### Rotas (`rotas.py`)
 

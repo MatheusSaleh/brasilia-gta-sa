@@ -35,6 +35,7 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 |---|---|
 | `exporter/` | gera a cidade do Supremo Motorista e grava a geometria em `build/geo` |
 | `conversor/converter.py` | transforma a geometria em modelos, texturas, colisão e posições do GTA, em `build/mod` |
+| `conversor/embasamento.py` | apoia os prédios em ladeira: embasamento de concreto e pilares até o chão |
 | `conversor/rw.py` | grava os formatos DFF, TXD, COL3 e IMG |
 | `conversor/rotas.py` | ruas do trânsito e calçadas dos pedestres |
 | `conversor/radar.py` | mapa do radar |
