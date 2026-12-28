@@ -1,0 +1,56 @@
+# Como contribuir
+
+## Sem programar
+
+Jogue e abra uma issue com o que encontrou: lugar (de preferência com foto do mapa), o que aconteceu e a versão do seu GTA. O README lista o que ainda não foi testado.
+
+## Gerar o mapa
+
+Você precisa de Windows, Git Bash, Node 22+, Edge ou Chrome, Python 3.10+ e um GTA San Andreas clássico.
+
+```bash
+git clone https://github.com/MatheusSaleh/brasilia-gta-sa
+git clone https://github.com/MatheusSaleh/supremo-motorista
+(cd supremo-motorista && npm install)
+cd brasilia-gta-sa
+pip install -r requirements.txt
+
+export SM_DIR="C:/caminho/supremo-motorista"
+SA="C:/caminho/Grand Theft Auto San Andreas"
+(cd exporter && node "$SM_DIR/node_modules/vite/bin/vite.js" build --config vite.config.mjs && node run.mjs)
+python -X utf8 conversor/converter.py "$SA"
+python -X utf8 conversor/instalar.py --jogo "$SA" --destino "C:/jogos/GTA Brasilia"
+python -X utf8 conversor/validar.py "C:/jogos/GTA Brasilia"
+```
+
+Se o exportador disser "tempo esgotado", aumente o limite: `LIMITE_S=180 node run.mjs`. Se ele não achar o navegador, defina `NAVEGADOR` com o caminho do executável.
+
+Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conversor: copie a pasta `mod` do ZIP de Releases para `build/mod`.
+
+## Onde fica cada parte
+
+| Arquivo | O que faz |
+|---|---|
+| `exporter/` | gera a cidade do Supremo Motorista e grava a geometria em `build/geo` |
+| `conversor/converter.py` | transforma a geometria em modelos, texturas, colisão e posições do GTA, em `build/mod` |
+| `conversor/rw.py` | grava os formatos DFF, TXD, COL3 e IMG |
+| `conversor/rotas.py` | ruas do trânsito e calçadas dos pedestres |
+| `conversor/radar.py` | mapa do radar |
+| `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, horizonte e início do jogo |
+| `conversor/validar.py` | confere a cópia instalada e os limites do motor |
+| `conversor/testar.ps1` | abre o jogo, envia teclas, tira fotos e fecha |
+| `conversor/pacote.py` | monta o ZIP de Releases |
+
+Prédios, ruas e relevo mudam no [Supremo Motorista](https://github.com/MatheusSaleh/supremo-motorista), em `src/world/city/`.
+
+Eixos: `x` do GTA = `-z` do three.js (leste), `y` = `-x` (norte), `z` = `y` (altura).
+
+## Pull requests
+
+- Rode `validar.py` e abra o jogo antes de enviar. Diga o que você testou e em qual versão do GTA.
+- **Nunca envie arquivos do GTA**, originais ou modificados: executável, `gta3.img`, `main.scm`, textos, sons ou texturas.
+- Não envie modelos de outros mods sem autorização e licença registradas em `CREDITS.md`.
+
+## Publicar uma versão
+
+Atualize `VERSAO`, gere o mapa, rode `python conversor/pacote.py` e anexe o ZIP de `build/` a uma nova Release.
