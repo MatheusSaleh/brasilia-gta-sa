@@ -1,6 +1,7 @@
 """Monta build/brasilia-gta-sa-<versão>.zip: mapa pronto, instalador e Python oficial embutido (nenhum arquivo do GTA)."""
-import os, sys, urllib.request, zipfile
+import json, os, urllib.request, zipfile
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); V = open(R + '/VERSAO').read().strip()
+i = json.load(open(R + '/build/mod/info.json')); i['versao'] = V; json.dump(i, open(R + '/build/mod/info.json', 'w'), indent=1)
 PY = '3.12.10'; emb = f'{R}/build/python-{PY}-embed-amd64.zip'
 if not os.path.exists(emb):
     urllib.request.urlretrieve(f'https://www.python.org/ftp/python/{PY}/python-{PY}-embed-amd64.zip', emb + '.tmp'); os.replace(emb + '.tmp', emb)

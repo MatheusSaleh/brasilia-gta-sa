@@ -131,10 +131,18 @@ def textos():
     return out
 
 def executavel():
-    """Pasta de usuário própria: não toca nos saves e configurações do GTA original."""
+    """Pasta de usuário própria (não toca nos saves e configurações do GTA original) e correção do mouse."""
     x = open(f'{SA}/{exe(SA)}', 'rb').read(); a = b'GTA San Andreas User Files'
     if a not in x: raise Erro('Este executável do GTA não é compatível (pasta de usuário não encontrada).')
-    return x.replace(a, b'GTA Brasilia User Files'.ljust(len(a), b'\0'))
+    x = x.replace(a, b'GTA Brasilia User Files'.ljust(len(a), b'\0'))
+    # Mouse: ao entrar e sair do menu em tela cheia, o jogo destrói e recria o mouse do DirectInput. No Windows atual o
+    # registro do novo se perde e a câmera e os cliques param. Os 3 trechos são pulados (je -> jmp): vale o mouse da abertura.
+    alvo = lambda m, g: m.end(g) + struct.unpack('<i', m[g])[0]
+    m = list(re.finditer(rb'\x84\xc0(\x74).\xe8(....)(?:\x6a[\x00\x01]|[\x50-\x57])\xe8(....)\x83\xc4\x04', x, re.S))
+    if len(m) != 3 or len({(alvo(q, 2), alvo(q, 3)) for q in m}) != 1: print('  aviso: correção do mouse não aplicada (executável diferente do testado)'); return x
+    b = bytearray(x)
+    for q in m: b[q.start(1)] = 0xEB
+    return bytes(b)
 
 def copia():
     fs = [os.path.relpath(os.path.join(r, f), SA) for r, _, q in os.walk(SA) for f in q]
