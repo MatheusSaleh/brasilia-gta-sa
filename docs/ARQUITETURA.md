@@ -29,7 +29,7 @@ Leva cerca de 50 s e segue estas etapas:
 | No Supremo Motorista | No GTA |
 |---|---|
 | `noCollision` | sem colisão, exceto asfalto, que dá o tipo de piso |
-| `collider: 'pole'` | caixa fina. **Defeito conhecido:** usa o centro da malha, e o original usa a origem |
+| `collider: 'pole'` | caixa fina na origem da instância, com raio `poleRadius` (padrão 0,22 m) × escala x, como o `poleShape` do original |
 | `collider: 'box'` ou caixa alinhada menor que 100 m | caixa |
 | resto | triângulos |
 

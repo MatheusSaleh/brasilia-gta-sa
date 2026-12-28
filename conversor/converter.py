@@ -35,7 +35,8 @@ for m in sc['meshes']:
     if not m['noCol'] or su == 'asphalt':
         s = SURF.get(su, 4); lift = .04 if m['noCol'] else 0
         if m.get('collider') == 'pole':
-            r = m.get('poleRadius') or .2; ce = (lo + hi) / 2
+            # como o poleShape do Supremo Motorista: a origem da instância, não o centro da malha (o braço da luminária o desloca)
+            r = (m.get('poleRadius') or .22) * np.linalg.norm(M[:, 0, :3], axis=1); ce = np.c_[-M[:, 3, 2], -M[:, 3, 0]]
             boxes.append(np.c_[ce[:, 0] - r, ce[:, 1] - r, lo[:, 2], ce[:, 0] + r, ce[:, 1] + r, hi[:, 2], np.full(cnt, 53 if top == 'postes' else 43)])
         else:
             e = .004; ax = (((np.abs(w - lo[:, None]) < e) | (np.abs(w - hi[:, None]) < e)).all((1, 2))) & (len(I) == 12) | (m.get('collider') == 'box')
