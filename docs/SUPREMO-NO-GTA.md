@@ -4,7 +4,7 @@ Como cada sistema do [Supremo Motorista](https://github.com/MatheusSaleh/supremo
 
 ## Princípio
 
-O conteúdo é do Supremo Motorista: história, personagens, regras e humor. A linguagem é do GTA: marcadores no chão, ícones no radar, telefone, textos de missão, garagem, ponto de salvamento e carros do jogo.
+A história, os personagens de apoio e as regras de trabalho vêm do Supremo Motorista. O protagonista, o tom e a linguagem são do GTA: CJ, violência, polícia, vozes, marcadores no chão, ícones no radar, telefone, textos de missão, garagem, ponto de salvamento e carros do jogo.
 
 ## Correspondência
 
@@ -34,16 +34,16 @@ Os carros do Supremo Motorista são fictícios. No GTA, cada um usa um carro do 
 | `sw4` | utilitário grande | Huntley |
 | `lexo` | luxo | Washington |
 
-## Decisões em aberto
+## Decisões do autor
 
-A issue do montador de missões depende das duas primeiras. O padrão vale até o autor decidir outra coisa.
+Tomadas em 28/12/2026. O protagonista é o CJ, e violência, polícia e dublagem seguem o GTA San Andreas, não o Supremo Motorista. O detalhamento abaixo é como o projeto aplica isso.
 
-| Pergunta | Padrão adotado |
+| Tema | Como fica |
 |---|---|
-| Quem é o jogador? | Josué, com um modelo no estilo do GTA. Até ele existir, o CJ faz o papel. |
-| A violência do GTA continua? | Sim no modo livre. Nas missões nada exige matar, e o humor é o do Supremo Motorista. |
-| E a polícia? | Estrelas normais no modo livre. Polarização e suspeição são medidores separados. |
-| Dublagem? | Não. Só legendas, com os textos de `src/data/i18n/`. |
+| Jogador | O CJ, com o modelo e as animações do jogo. Ele assume o papel de motorista do Tribunal; o Josué não é o protagonista, e as falas dele são reescritas para o CJ. |
+| Violência | A do GTA, no modo livre e nas missões: armas, brigas, atropelamentos e tiros de carro. Missões podem ter confronto. Se o passageiro morre, a missão falha. |
+| Polícia | A do GTA, com estrelas, perseguição e prisão, também durante as missões. Polarização e suspeição são medidores à parte. |
+| Dublagem | A do GTA: as vozes originais do CJ e dos pedestres continuam, e as missões têm falas com voz e legenda. As legendas vêm primeiro; o áudio entra depois. Não clonar a voz dos atores originais. |
 
 ## Direitos
 

@@ -29,6 +29,8 @@ Supremo Motorista (createCity)
 | [docs/GTA-MOTOR.md](docs/GTA-MOTOR.md) | formatos, limites do motor e armadilhas já descobertas |
 | [docs/SUPREMO-NO-GTA.md](docs/SUPREMO-NO-GTA.md) | antes de criar missões ou regras de jogo |
 
+Decisão do autor: o jogador é o CJ, e violência, polícia e dublagem seguem o GTA San Andreas, não o Supremo Motorista.
+
 ## Regras
 
 1. **Nenhum arquivo da Rockstar no repositório ou no ZIP**, original ou modificado: executável, `gta3.img`, `main.scm`, GXT, modelos, texturas, sons. Para usar um recurso do jogo, faça referência pelo nome ou monte-o na máquina do jogador, a partir do GTA dele, durante a instalação.
