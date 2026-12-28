@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw
+import rw, embasamento
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -17,6 +17,7 @@ SURF = {'grass': 16, 'asphalt': 1, 'concrete': 4, 'wood': 43}
 imgs = {i: Image.open(GEO + f'tex_{i}.png').convert('RGBA') for i in range(sc['ntex'])}
 avg = {i: np.array(im.resize((1, 1), Image.BOX))[0, 0, :3] / 255 for i, im in imgs.items()}
 talpha = {i: im.getextrema()[3][0] < 250 for i, im in imgs.items()}
+embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
 W = [[] for _ in range(9)]; boxes = []; cols = []; skipped = collections.Counter(); oid = 0
 for m in sc['meshes']:
     n, k, cnt = m['n'], m['ni'], m['count']; o = m['off']; c = m['chunk']

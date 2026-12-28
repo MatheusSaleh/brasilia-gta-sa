@@ -15,7 +15,7 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 | Veículos / pedestres vivos | 110 / 140 | jogo |
 | Objetos / dummies | 350 / 2.500 | jogo |
 
-`brasilia.img` tem 257 MB: 149 de modelos próximos, 56 de distantes, 41 de texturas e 11 de colisão. O processo é de 32 bits e **não** está marcado para usar mais de 2 GB.
+`brasilia.img` tem 259 MB: 149 de modelos próximos, 57 de distantes, 41 de texturas e 11 de colisão. O processo é de 32 bits e **não** está marcado para usar mais de 2 GB.
 
 ## Distâncias
 
