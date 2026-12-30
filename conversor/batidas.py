@@ -23,7 +23,7 @@ TRAJETOS = [('Eixo Monumental sul', -2450, -147, 1367, -147, 35), ('Eixo Monumen
 
 def script(volta):
     """Laço do script: a cada quadro publica o estado e obedece aos comandos do programa."""
-    b = instalar.script(False); i = b.index(bytes.fromhex('010005fa00020001'), instalar_A0); base = struct.unpack_from('<i', b, i + 8)[0]; assert base == i
+    b = instalar.script(streaming=instalar.modo_instalado(instalar.DST)); i = b.index(bytes.fromhex('010005fa00020001'), instalar_A0); base = struct.unpack_from('<i', b, i + 8)[0]; assert base == i
     O = lambda v: P('<H', v); I8 = lambda v: b'\x04' + P('<b', v); I16 = lambda v: b'\x05' + P('<h', v); F = lambda *v: b''.join(b'\x06' + P('<f', x) for x in v)
     g = lambda *n: b''.join(b'\x02' + P('<H', V[x]) for x in n); PL = bytes.fromhex('020c00'); J = lambda op, a: O(op) + b'\x01' + P('<i', a); C = g('ref'); s = b''
     if volta:

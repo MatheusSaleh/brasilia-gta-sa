@@ -16,12 +16,14 @@ Você precisa do **GTA San Andreas clássico de PC** (a Definitive Edition não 
 
 1. Baixe `brasilia-gta-sa-<versão>.zip` em [Releases](https://github.com/MatheusSaleh/brasilia-gta-sa/releases). O botão "Code > Download ZIP" traz só o código, sem o mapa.
 2. Extraia o ZIP inteiro.
-3. Abra `INSTALAR.bat`. Ele procura o jogo na Steam e pergunta onde criar a cópia.
+3. Abra `INSTALAR.bat`. Ele procura o jogo na Steam e pergunta onde criar a cópia e como carregar o mapa.
 4. Na pasta da cópia, abra o executável do jogo e escolha **Start Game**.
 
 O instalador trabalha numa cópia: o seu GTA original não é alterado, e a cópia usa saves e configurações próprios, em `Documentos\GTA Brasilia User Files`. Para desinstalar, apague a pasta da cópia.
 
 Como o arquivo não tem assinatura digital, o Windows pode mostrar um aviso. O código do instalador está em [conversor/instalar.py](conversor/instalar.py).
+
+O modo **residente**, padrão numa instalação nova, carrega os modelos de Brasília na tela preta ao começar um jogo e configura 400 MiB de streaming. O modo **normal** carrega os modelos conforme a câmera se move e configura 200 MiB. Para trocar de modo, rode `INSTALAR.bat` de novo e informe a mesma pasta da cópia. Pela linha de comando, use `--streaming residente` ou `--streaming normal`.
 
 ### Versões do jogo
 

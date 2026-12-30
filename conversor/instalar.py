@@ -1,6 +1,6 @@
 """Instala Brasília numa CÓPIA do GTA San Andreas. O jogo original só é lido, nunca alterado.
 
-Uso: instalar.py [--jogo PASTA] [--destino PASTA] [--script] [--passeio]
+Uso: instalar.py [--jogo PASTA] [--destino PASTA] [--streaming residente|normal] [--script] [--passeio]
 Sem argumentos, procura o jogo na Steam e pergunta o que faltar. Só usa a biblioteca padrão do Python.
 --script   refaz só o início do jogo, os textos e o executável numa cópia já instalada
 --passeio  igual a --script, mais o passeio de teste de build/passeio.json (desenvolvimento, precisa de numpy)
@@ -31,7 +31,14 @@ def pergunta(t):
     try: return input(t).strip().strip('"')
     except EOFError: raise Erro('Faltou informar uma pasta. Use --jogo e --destino.')
 
-def mapa():
+def modo_instalado(pasta):
+    try:
+        with open(os.path.join(pasta, MARCA), encoding='utf-8') as f:
+            return json.load(f).get('streaming', 'normal')
+    except (FileNotFoundError, ValueError):
+        return 'normal'  # instalações anteriores à pré-carga e cópias ainda sem marca
+
+def mapa(streaming):
     # 1) mapa: sai San Andreas, entra Brasília
     drop = {d.lower() for d in info['drop']}; out = []; first = True
     for l in rd('data/gta.dat').splitlines():
@@ -82,7 +89,30 @@ def mapa():
             if len(t) > 40 and not l.startswith('/'): t[27] = f'{max(float(t[27]) * 1.6, 900):.2f}'; l = ' '.join(t)
             o.append(l)
         wr('data/' + n, '\n'.join(o) + '\n')
-    wr('stream.ini', re.sub(r'(?m)^(memory|devkit_memory)\s+\d+', r'\1 204800', rd('stream.ini')))
+    memoria = 409600 if streaming == 'residente' else 204800
+    wr('stream.ini', re.sub(r'(?m)^(memory|devkit_memory)[ \t]+\d+',
+                            lambda m: f'{m[1]} {memoria}', rd('stream.ini')))
+
+def pre_carregar_modelos():
+    """Pede os DFFs do IDE em lotes. O script principal fica ativo e nunca os libera."""
+    ids = []
+    with open(MOD + 'maps/brasilia.ide', encoding='latin1') as f:
+        objetos = False
+        for linha in f:
+            linha = linha.split('#', 1)[0].strip()
+            if linha == 'objs': objetos = True
+            elif linha == 'end': objetos = False
+            elif objetos and linha: ids.append(int(linha.split(',', 1)[0]))
+    if not ids or len(set(ids)) != len(ids) or any(not 0 <= i < 20000 for i in ids):
+        raise Erro('A seção objs de brasilia.ide não contém uma lista válida de modelos.')
+
+    codigo = bytearray()
+    lote = 64
+    for inicio in range(0, len(ids), lote):
+        for modelo in ids[inicio:inicio + lote]:
+            codigo += P('<HBh', 0x0247, 5, modelo)  # REQUEST_MODEL, inteiro de 16 bits
+        codigo += P('<H', 0x038B)  # LOAD_ALL_MODELS_NOW
+    return codigo
 
 def passeio():
     """Só para teste: leva o CJ a cada ponto (x, y, alvo x, alvo y, hora) e espera 5 s."""
@@ -100,7 +130,7 @@ def passeio():
         r += bytes.fromhex('c000') + I8(h) + I8(0) + bytes.fromhex('cb03') + F(x, y, z + 1) + bytes.fromhex('a100020c00') + F(x, y, z + .2) + bytes.fromhex('7301020c00') + F(g) + bytes.fromhex('7303') + bytes.fromhex('0100058813')
     return r
 
-def script(com_passeio=False):
+def script(com_passeio=False, streaming='normal'):
     """Devolve o main.scm com o começo trocado."""
     # 6) script inicial: CJ vestido na Esplanada, sem missões
     b = bytearray(open(f'{SA}/data/script/main.scm', 'rb').read()); A0 = 55976; e = b.find(bytes.fromhex('170404000100'), A0); i = b.find(bytes.fromhex('b60104017b080208'), A0); j = b.find(bytes.fromhex('0d07020800'), i) + 5; assert 0 < e - A0 < 1000 and 0 < j - i < 300
@@ -112,9 +142,14 @@ def script(com_passeio=False):
     libera = bytes.fromhex('290605b5000400'); assert s.count(libera) == 1; s = s.replace(libera, bytes.fromhex('290605b5000404'))  # todas as 'cidades' liberadas: sem estrelas
     s += bytes(b[i:j]) + bytes.fromhex('d706') + I8(0) + bytes.fromhex('2309') + I8(0)
     for op in (0x16C, 0x16D): s += P('<H', op) + F(x, y, z + .5, 270) + I8(0)
-    s += bytes.fromhex('b4010208000401') + bytes.fromhex('7303') + bytes.fromhex('6a0105e8030401') + bytes.fromhex('010005fa00e603') * 30
+    s += bytes.fromhex('b4010208000401') + bytes.fromhex('7303')
+    if streaming == 'residente':
+        s += pre_carregar_modelos()  # o fade de entrada só começa depois de carregar os modelos
+    s += bytes.fromhex('6a0105e8030401') + bytes.fromhex('010005fa00e603') * 30
     if com_passeio: s += passeio()
     loop = A0 + len(s); s += bytes.fromhex('010005fa00') + b'\x02\x00\x01' + P('<i', loop)
+    if A0 + len(s) > min(len(b), 200000):
+        raise Erro('O script de Brasília ultrapassou o espaço do script principal do GTA.')
     b[A0:A0 + len(s)] = s; return bytes(b)
 
 
@@ -144,14 +179,14 @@ def executavel():
     for q in m: b[q.start(1)] = 0xEB
     return bytes(b)
 
-def copia():
+def copia(streaming):
     fs = [os.path.relpath(os.path.join(r, f), SA) for r, _, q in os.walk(SA) for f in q]
     tam = {f: os.path.getsize(os.path.join(SA, f)) for f in fs}
     falta = [f for f in fs if not os.path.exists(os.path.join(DST, f)) or os.path.getsize(os.path.join(DST, f)) != tam[f]]
     total = sum(tam[f] for f in falta); base = DST
     while not os.path.isdir(base): base = os.path.dirname(base)
     if shutil.disk_usage(base).free < total + 5e8: raise Erro(f'Espaço insuficiente: são necessários {(total + 5e8) / 1e9:.1f} GB livres em {base}.')
-    os.makedirs(DST, exist_ok=True); grava(MARCA, json.dumps({'estado': 'instalando'}).encode()); feito = 0; pct = -1
+    os.makedirs(DST, exist_ok=True); grava(MARCA, json.dumps({'estado': 'instalando', 'streaming': streaming}).encode()); feito = 0; pct = -1
     for f in falta:
         d = os.path.join(DST, f); os.makedirs(os.path.dirname(d), exist_ok=True); shutil.copyfile(os.path.join(SA, f), d); os.chmod(d, 0o666)
         feito += tam[f]; n = int(feito * 10 / max(total, 1))
@@ -171,7 +206,9 @@ def xinput():
 def main():
     global SA, DST, info
     a = argparse.ArgumentParser(description='Instala Brasília numa cópia do GTA San Andreas.')
-    a.add_argument('--jogo'); a.add_argument('--destino'); a.add_argument('--script', action='store_true'); a.add_argument('--passeio', action='store_true'); a = a.parse_args()
+    a.add_argument('--jogo'); a.add_argument('--destino'); a.add_argument('--script', action='store_true'); a.add_argument('--passeio', action='store_true')
+    a.add_argument('--streaming', choices=('residente', 'normal'), help='modo de carregamento do mapa (padrão em instalação nova: residente)')
+    a = a.parse_args()
     if not MOD: raise Erro('Arquivos do mapa não encontrados. Baixe o pacote pronto na página de Releases ou gere o mapa (veja CONTRIBUTING.md).')
     info = json.load(open(MOD + 'info.json')); SA = a.jogo
     if not SA:
@@ -190,13 +227,22 @@ def main():
     if os.path.isdir(DST) and os.listdir(DST) and not ja: raise Erro(f'A pasta {DST} já tem outros arquivos. Escolha uma pasta nova.')
     so = a.script or a.passeio
     if so and not ja: raise Erro('--script e --passeio só funcionam numa cópia já instalada.')
+    if so and a.streaming: raise Erro('Para mudar o modo de streaming, execute o instalador sem --script ou --passeio.')
+    streaming = a.streaming or (modo_instalado(DST) if ja else 'residente')
+    if not so and not a.destino and not a.streaming:
+        while True:
+            op = pergunta(f'Carregamento do mapa: [R]esidente (400 MiB) ou [N]ormal (200 MiB) [Enter = {streaming}]: ').lower()
+            if not op: break
+            if op in ('r', 'residente', 'n', 'normal'):
+                streaming = 'residente' if op.startswith('r') else 'normal'
+                break
     print('Conferindo a versão do jogo...')
-    try: s, g, e = script(a.passeio), textos(), executavel()  # tudo em memória: se a versão não servir, nada é copiado
+    try: s, g, e = script(a.passeio, streaming), textos(), executavel()  # tudo em memória: se a versão não servir, nada é copiado
     except (AssertionError, ValueError, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
-    if not so: copia(); print('Instalando Brasília...', flush=True); mapa(); xinput()
+    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(streaming); xinput()
     grava('data/script/main.scm', s); grava(exe(SA), e)
     for l, b in g.items(): grava(f'text/{l}.gxt', b)
-    grava(MARCA, json.dumps({'estado': 'instalado', 'versao': info.get('versao')}).encode())
+    grava(MARCA, json.dumps({'estado': 'instalado', 'versao': info.get('versao'), 'streaming': streaming}).encode())
     print(f'\nPronto! Abra {os.path.join(DST, exe(SA))} e escolha Start Game.\nO GTA original não foi alterado. Para desinstalar, apague a pasta da cópia.')
 if __name__ == '__main__':
     try: main()

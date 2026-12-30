@@ -76,17 +76,22 @@ for m in sc['meshes']:
         t, uu, dc, nc = (flip(x, fl) for x in (t, uu, dc, nc))
         big = size[inst] > 64; ce = np.where(big[:, None], t.mean(1), mid[inst])
         dec = (abs(mt['offset']) > 0)
-        rec = [t, uu, dc * BRILHO, nc * .6, np.full(len(t), tid), np.full(len(t), al), ce[:, :2], np.where(big, 999, size[inst]), np.full(len(t), dec)]
+        distante = size[inst] > 5
+        if top == 'arvores': distante[:] = True  # também inclui troncos e copas menores
+        if '/carros-parados/' in m['path']:
+            # A malha tem quatro caixas: carroceria e cabine primeiro, eixos por último.
+            distante = np.tile(a // 3 + np.arange(nt) < 24, cnt)
+        rec = [t, uu, dc * BRILHO, nc * .6, np.full(len(t), tid), np.full(len(t), al), ce[:, :2], distante, np.full(len(t), dec)]
         if mt['double']:
             rec = [np.concatenate([x, x[:, ::-1] if i < 4 else x]) for i, x in enumerate(rec)]
         for l, x in zip(W, rec): l.append(x.astype('f4') if x.dtype == 'f8' else x)
         op = mt['opacity']
         if al: ALP = globals().setdefault('ALP', []); ALP.append((oid, op))
         oid += 1; W_op = globals().setdefault('W_op', []); W_op.append(np.full(len(rec[0]), op, 'f4'))
-P, U, D, NG, T, A, CE, SZ, DEC = (np.concatenate(x) for x in W); OP = np.concatenate(W_op); del W, W_op
+P, U, D, NG, T, A, CE, LOD, DEC = (np.concatenate(x) for x in W); OP = np.concatenate(W_op); del W, W_op
 cp = np.concatenate([x[0] for x in cols]); cs = np.concatenate([x[1] for x in cols]); co = np.repeat([x[2] for x in cols], [len(x[0]) for x in cols]); bx = np.concatenate(boxes)
 ar = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1); ok = ar > 1e-5
-P, U, D, NG, T, A, CE, SZ, DEC, OP = (x[ok] for x in (P, U, D, NG, T, A, CE, SZ, DEC, OP))
+P, U, D, NG, T, A, CE, LOD, DEC, OP = (x[ok] for x in (P, U, D, NG, T, A, CE, LOD, DEC, OP))
 # triângulos visuais enormes (fundo do lago): subdivide para caber no bloco
 for _ in range(10):
     e = np.stack([np.linalg.norm(P[:, i] - P[:, (i + 1) % 3], axis=1) for i in range(3)], 1); l = e.argmax(1); bad = e.max(1) > 90
@@ -94,8 +99,8 @@ for _ in range(10):
     r = np.arange(bad.sum()); i = l[bad]; j = (i + 1) % 3; k = (i + 2) % 3
     def sub(x): q = x[bad]; a, b, c = q[r, i], q[r, j], q[r, k]; h = (a + b) / 2; return np.concatenate([x[~bad], np.stack([a, h, c], 1), np.stack([h, b, c], 1)])
     dup = lambda x: np.concatenate([x[~bad], x[bad], x[bad]])
-    P, U, D, NG = (sub(x) for x in (P, U, D, NG)); T, A, CE, SZ, DEC, OP = (dup(x) for x in (T, A, CE, SZ, DEC, OP))
-    CE[-2 * len(r):] = P[-2 * len(r):].mean(1)[:, :2]; SZ[-2 * len(r):] = 999
+    P, U, D, NG = (sub(x) for x in (P, U, D, NG)); T, A, CE, LOD, DEC, OP = (dup(x) for x in (T, A, CE, LOD, DEC, OP))
+    CE[-2 * len(r):] = P[-2 * len(r):].mean(1)[:, :2]; LOD[-2 * len(r):] = True
 print(f'{len(P)} triângulos visuais, {len(cp)} de colisão, {len(bx)} caixas; pulados {dict(skipped)}; {time.time()-t0:.0f}s; limites {P.min((0,1))} {P.max((0,1))}')
 # triângulos de colisão muito grandes: subdivide (COL guarda até 256 m do centro)
 for _ in range(8):
@@ -164,7 +169,7 @@ for c in cells:
     pts = np.concatenate(pts) - org; lo, hi = pts.min(0) - .1, pts.max(0) + .1; assert np.abs(pts[:, :2]).max() < 250, (c, lo, hi)
     parts = np.array_split(op, max(1, -(-len(op) // 18000))) if len(op) else []
     lodid = None
-    lod = op[(SZ[op] > 5)]
+    lod = op[LOD[op]]
     if len(lod):
         # LOD: descarta miudezas; sempre visível até 1500 m
         b, k = model('lod' + tag, lod, org, True); lid = next(free); files.append((f'lod{tag}.dff', b)); objs.append(f'{lid}, lod{tag}, bsbcom, 1500, 0'); st['lod tris'] += k; st['lod MB'] += len(b) / 1e6; lodid = (lid, 'lod' + tag)
@@ -175,7 +180,7 @@ for c in cells:
         if q is None:  # só colisão: triângulo invisível mínimo
             b = rw.dff(nm, np.array([[0, 0, 0], [.01, 0, 0], [0, .01, 0]]), np.zeros((3, 2)), np.zeros((3, 4)), np.zeros((3, 4)), np.array([[0, 1, 2]], 'u2'), np.zeros(1, 'u2'), [None]); k = 1
         else: b, k = model(nm, q, org, False)
-        st['tris'] += k; st['MB'] += len(b) / 1e6; mx['tris'] = max(mx['tris'], k); files.append((nm + '.dff', b)); objs.append(f'{mid}, {nm}, {tx}, 250, 0')
+        st['tris'] += k; st['MB'] += len(b) / 1e6; mx['tris'] = max(mx['tris'], k); files.append((nm + '.dff', b)); objs.append(f'{mid}, {nm}, {tx}, 299, 0')
         if i == 0:
             v, f = weld(cp[ic] - org) if len(ic) else (np.zeros((0, 3)), np.zeros((0, 3), int)); s = cs[ic]
             if len(f):
@@ -188,7 +193,7 @@ for c in cells:
         else: cb = rw.col3(nm, mid, lo, hi, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)
         colf.setdefault(f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col', []).append(cb); insts.append((mid, nm, org, lodid if i == 0 else None))
     if len(al):
-        nm = 'bsa' + tag; aid = next(free); b, k = model(nm, al, org, False); files.append((nm + '.dff', b)); objs.append(f'{aid}, {nm}, {tx}, 250, 4')
+        nm = 'bsa' + tag; aid = next(free); b, k = model(nm, al, org, False); files.append((nm + '.dff', b)); objs.append(f'{aid}, {nm}, {tx}, 299, 4')
         q = P[al].reshape(-1, 3) - org; colf[f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col'].append(rw.col3(nm, aid, q.min(0) - .1, q.max(0) + .1, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)); insts.append((aid, nm, org, None)); st['alfa'] += k
 files += [(n, b''.join(v)) for n, v in colf.items()]
 # garagens e vagas viram geradores de carros
