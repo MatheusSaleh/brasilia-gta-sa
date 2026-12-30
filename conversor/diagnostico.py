@@ -3,9 +3,9 @@
 Uso: python -X utf8 conversor/diagnostico.py "<pasta do GTA original>"   (depois do converter.py; ~1 min)
 Coordenadas no sistema do GTA (x leste, y norte, z altura). Não altera nada.
 """
-import collections, os, sys
+import collections, json, os, sys
 import numpy as np
-AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI); import rotas, embasamento as emb
+AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI); import rotas, relevo, embasamento as emb
 FIM = '# triângulos visuais enormes'  # o converter até aqui só lê e transforma a geometria
 
 def carrega(sa):
@@ -65,6 +65,24 @@ def flutuando(g):
             if ruim > .1: fl[p].append((round(float(ruim), 1), *np.round((a[:2] + b[:2]) / 2).astype(int).tolist()))
     return fl
 
+def perfis_corrigidos(h):
+    """Confere se o asfalto é contínuo e se o perfil cabe no limite de 35%."""
+    falhas = 0
+    x_leste = np.arange(relevo.X0, relevo.X1, .1)
+    trajetos = [(f'Eixo Monumental y={y}', x_leste, np.full_like(x_leste, y))
+                for y in (-147, -141, -135, 135, 141, 147)]
+    for centro in relevo.CENTROS:
+        y = np.arange(centro - 55, centro + 55, .1)
+        for x in (relevo.EIXO - 6, relevo.EIXO + 6):
+            trajetos.append((f'Eixão x={x:g} y={centro}', np.full_like(y, x), y))
+    for nome, x, y in trajetos:
+        z = np.array([h(a, b, True) for a, b in zip(x, y)], dtype=float)
+        lacunas = int(np.isnan(z).sum())
+        inclinacao = float(np.nanmax(np.r_[np.abs(np.diff(z)) / .1, 0.]))
+        falhas += bool(lacunas or inclinacao > .35)
+        print(f'   {nome}: até {inclinacao:.1%} de inclinação, {lacunas} amostras sem asfalto')
+    return falhas
+
 def main():
     g = carrega(sys.argv[1]); n = m = 0
     print('\n1) POSTES: distância entre a colisão e a base visível')
@@ -74,16 +92,35 @@ def main():
     print('\n2) FLUTUANDO: toca no chão de um lado e, do outro, tem mais de 0,4 m de vão aberto; ou pilar que não liga o bloco ao chão')
     fl = flutuando(g)
     for k, v in sorted(fl.items(), key=lambda q: -max(q[1])[0]): m += len(v); print(f'   {k}: {len(v)} objetos, pior {max(v)[0]} m em x={max(v)[1]} y={max(v)[2]}')
-    print('\n3) RUAS: desnível de 0,35 a 2 m em 1 m de pista (viadutos somam alarmes falsos)')
-    h = rotas.alturas(); import json
+    print('\n3) RUAS: degrau (mais de 0,12 m em 10 cm de pista) e ladeira (mais de 0,35 m por metro)')
+    h = rotas.alturas(); nd = nl = 0
     for r in json.load(open(rotas.R + '/build/geo/scene.json', encoding='utf-8'))['roads']:
-        a, b = np.array([-r['z1'], -r['x1']], float), np.array([-r['z2'], -r['x2']], float); c = np.linalg.norm(b - a); u = (b - a) / c; w = np.array([-u[1], u[0]]); ex = []
+        a, b = np.array([-r['z1'], -r['x1']], float), np.array([-r['z2'], -r['x2']], float); c = np.linalg.norm(b - a); u = (b - a) / c; w = np.array([-u[1], u[0]]); de = []; la = []
         for o in (-r['width'] / 4, r['width'] / 4):
             ant = None
-            for t in np.arange(0, c, 1.):
-                p = a + u * t + w * o; y = h(*p, True)
-                if None not in (y, ant) and .35 < abs(y - ant) < 2: ex.append((round(y - ant, 2), *np.round(p).astype(int).tolist()))
+            for t in np.arange(.37, c, 1.):  # fora das emendas, onde o ponto pode cair entre dois triângulos
+                p = a + u * t + w * o; y = h(*p, True, ant)
+                if None not in (y, ant) and abs(y - ant) > .12:
+                    f = [ant]
+                    for k in np.arange(.1, 1.01, .1):
+                        altura = h(*(p + u * (k - 1)), True, f[-1])
+                        f.append(f[-1] if altura is None else altura)
+                    s = np.diff(f); d = float(s[np.abs(s).argmax()])
+                    if abs(d) > .12: de.append((round(d, 2), *np.round(p).astype(int).tolist()))
+                    elif abs(y - ant) > .35: la.append((round(y - ant, 2), *np.round(p).astype(int).tolist()))
                 ant = y
-        if ex: print(f'   de {a.round().tolist()} a {b.round().tolist()}: {len(ex)} pontos, x de {min(q[1] for q in ex)} a {max(q[1] for q in ex)}, y de {min(q[2] for q in ex)} a {max(q[2] for q in ex)}')
-    print(f'\nRESUMO postes fora do lugar: {n}; objetos flutuando: {m}')
-if __name__ == '__main__': main()
+        nd += len(de); nl += len(la)
+        for nome, ex in (('degrau', de), ('ladeira', la)):
+            if ex: q = max(ex, key=lambda e: abs(e[0])); print(f'   {nome}, de {a.round().tolist()} a {b.round().tolist()}: {len(ex)} pontos, pior {q[0]} m em x={q[1]} y={q[2]}')
+    print('\n4) COLISÃO: triângulos que viraram linha na resolução do COL3')
+    with np.load(rotas.R + '/build/colisao.npz') as dados:
+        # A origem de cada célula cancela ao subtrair os vértices.
+        p = dados['p'].astype('f8')
+    e = np.round((p[:, 1:] - p[:, :1]) * 128).astype('i8')
+    planos = int((np.cross(e[:, 0], e[:, 1]) == 0).all(axis=1).sum())
+    print('\n5) PERFIS: continuidade do asfalto na ladeira leste e nos quatro viadutos')
+    perfis = perfis_corrigidos(h)
+    print(f'\nRESUMO postes fora do lugar: {n}; objetos flutuando: {m}; degraus na pista: {nd}; '
+          f'ladeiras bruscas: {nl}; faces sem área: {planos}; perfis com falha: {perfis}')
+    return bool(n or m or nd or nl or planos or perfis)
+if __name__ == '__main__': sys.exit(main())

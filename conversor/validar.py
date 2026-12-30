@@ -37,18 +37,32 @@ for i, c in objs.items():
     for p, d in walk(b, 0, len(b)):
         if p[-2:] == (6, 2) and d.strip(b'\0') and d.split(b'\0')[0].decode() not in have: err.append((c[1], 'sem textura', d))
         if p[-2:] == (0xF, 1):
-            _, _, _, t, v, _ = U('<HBBiii', d); f = memoryview(d)[16 + 12 * v:16 + 12 * v + 8 * t]
-            if max(struct.unpack(f'<{4*t}H', f)[k] for k in range(0, min(4 * t, 400))) >= 65535 or 16 + 12 * v + 8 * t + 24 + 12 * v != len(d): err.append((c[1], 'geometria'))
-col = {}
+            _, _, _, t, v, _ = U('<HBBiii', d)
+            f = memoryview(d)[16 + 12 * v:16 + 12 * v + 8 * t]
+            if 16 + 12 * v + 8 * t + 24 + 12 * v != len(d) or max(struct.unpack(f'<{4*t}H', f), default=0) >= 65535:
+                err.append((c[1], 'geometria'))
+col = {}; planos = 0
 for n in B[1]:
     if n.endswith('.col'):
         b = get(B, n); o = 0
         while b[o:o + 4] == b'COL3':
             s, nm, m = U('<I22sH', b, o + 4); h = U('<10f3H2BI6I', b, o + 32); col[m] = nm.split(b'\0')[0].decode(); nf, ofv, off = h[12], h[19], h[20]
             if nf:
+                if not (116 <= ofv < off and o + 4 + off + nf * 8 <= min(o + 8 + s, len(b))):
+                    err.append((nm, 'colisão'))
+                    o += 8 + s
+                    continue
                 nv = 1 + max(max(U('<3H', b, o + 4 + off + 8 * k)) for k in range(nf))
-                if o + 4 + ofv + nv * 6 > o + 4 + off or o + 4 + off + nf * 8 > o + 8 + s: err.append((nm, 'colisão'))
+                if ofv + nv * 6 > off:
+                    err.append((nm, 'colisão'))
+                    o += 8 + s
+                    continue
+                vs = struct.unpack_from(f'<{3 * nv}h', b, o + 4 + ofv)
+                for k in range(nf):  # face que virou linha: normal nula, que o motor troca por um plano invisível no meio da rua
+                    i, j, l = (vs[3 * q:3 * q + 3] for q in U('<3H', b, o + 4 + off + 8 * k)); x, y, z = (j[q] - i[q] for q in range(3)); u, v, w = (l[q] - i[q] for q in range(3))
+                    planos += not (y * w - z * v or z * u - x * w or x * v - y * u)
             o += 8 + s
+if planos: err.append(('planos invisíveis na colisão', planos))
 inst = 0; lods = set()
 for f in sorted(os.listdir(D + '/data/maps')):
     if re.fullmatch(r'brasilia\d+\.ipl', f):

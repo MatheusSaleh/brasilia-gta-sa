@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw, embasamento
+import rw, embasamento, relevo
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -17,8 +17,9 @@ SURF = {'grass': 16, 'asphalt': 1, 'concrete': 4, 'wood': 43}
 imgs = {i: Image.open(GEO + f'tex_{i}.png').convert('RGBA') for i in range(sc['ntex'])}
 avg = {i: np.array(im.resize((1, 1), Image.BOX))[0, 0, :3] / 255 for i, im in imgs.items()}
 talpha = {i: im.getextrema()[3][0] < 250 for i, im in imgs.items()}
+relevo.aplicar(sc, chunks, arr)  # degraus dos viadutos e ladeira leste
 embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
-W = [[] for _ in range(9)]; boxes = []; cols = []; skipped = collections.Counter(); oid = 0
+W = [[] for _ in range(9)]; boxes = []; cols = []; obox = []; skipped = collections.Counter(); oid = 0
 for m in sc['meshes']:
     n, k, cnt = m['n'], m['ni'], m['count']; o = m['off']; c = m['chunk']
     if not k or not cnt: continue
@@ -38,12 +39,12 @@ for m in sc['meshes']:
         if m.get('collider') == 'pole':
             # como o poleShape do Supremo Motorista: a origem da instância, não o centro da malha (o braço da luminária o desloca)
             r = (m.get('poleRadius') or .22) * np.linalg.norm(M[:, 0, :3], axis=1); ce = np.c_[-M[:, 3, 2], -M[:, 3, 0]]
-            boxes.append(np.c_[ce[:, 0] - r, ce[:, 1] - r, lo[:, 2], ce[:, 0] + r, ce[:, 1] + r, hi[:, 2], np.full(cnt, 53 if top == 'postes' else 43)])
+            boxes.append(np.c_[ce[:, 0] - r, ce[:, 1] - r, lo[:, 2], ce[:, 0] + r, ce[:, 1] + r, hi[:, 2], np.full(cnt, 53 if top == 'postes' else 43)]); obox += [m['path']] * cnt
         else:
             e = .004; ax = (((np.abs(w - lo[:, None]) < e) | (np.abs(w - hi[:, None]) < e)).all((1, 2))) & (len(I) == 12) | (m.get('collider') == 'box')
             ax &= (hi - lo).max(1) < 100
-            if ax.any(): boxes.append(np.c_[lo[ax], hi[ax], np.full(ax.sum(), s)])
-            if (~ax).any(): q = w[~ax][:, I].reshape(-1, 3, 3).copy(); q[..., 2] += lift; cols.append((q, np.full(len(q), s, 'u1')))
+            if ax.any(): boxes.append(np.c_[lo[ax], hi[ax], np.full(ax.sum(), s)]); obox += [m['path']] * int(ax.sum())
+            if (~ax).any(): q = w[~ax][:, I].reshape(-1, 3, 3).copy(); q[..., 2] += lift; cols.append((q, np.full(len(q), s, 'u1'), m['path']))
     if not m['vis']: skipped[top] += 1; continue
     # --- visual
     nm = np.linalg.inv(M[:, :3, :3]); nw = np.einsum('ni,cji->cnj', N, nm.transpose(0, 2, 1).transpose(0, 2, 1)) if False else np.einsum('ni,cji->cnj', N, nm)
@@ -83,7 +84,7 @@ for m in sc['meshes']:
         if al: ALP = globals().setdefault('ALP', []); ALP.append((oid, op))
         oid += 1; W_op = globals().setdefault('W_op', []); W_op.append(np.full(len(rec[0]), op, 'f4'))
 P, U, D, NG, T, A, CE, SZ, DEC = (np.concatenate(x) for x in W); OP = np.concatenate(W_op); del W, W_op
-cp = np.concatenate([x[0] for x in cols]); cs = np.concatenate([x[1] for x in cols]); bx = np.concatenate(boxes)
+cp = np.concatenate([x[0] for x in cols]); cs = np.concatenate([x[1] for x in cols]); co = np.repeat([x[2] for x in cols], [len(x[0]) for x in cols]); bx = np.concatenate(boxes)
 ar = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1); ok = ar > 1e-5
 P, U, D, NG, T, A, CE, SZ, DEC, OP = (x[ok] for x in (P, U, D, NG, T, A, CE, SZ, DEC, OP))
 # triângulos visuais enormes (fundo do lago): subdivide para caber no bloco
@@ -101,9 +102,10 @@ for _ in range(8):
     e = np.stack([np.linalg.norm(cp[:, i] - cp[:, (i + 1) % 3], axis=1) for i in range(3)], 1); l = e.argmax(1); bad = e.max(1) > 90
     if not bad.any(): break
     q, i = cp[bad], l[bad]; r = np.arange(len(q)); a, b, c = q[r, i], q[r, (i + 1) % 3], q[r, (i + 2) % 3]; h = (a + b) / 2
-    cp = np.concatenate([cp[~bad], np.stack([a, h, c], 1), np.stack([h, b, c], 1)]); cs = np.concatenate([cs[~bad], cs[bad], cs[bad]])
-ar = np.linalg.norm(np.cross(cp[:, 1] - cp[:, 0], cp[:, 2] - cp[:, 0]), axis=1); cp, cs = cp[ar > .003], cs[ar > .003]
-np.savez(R + '/build/colisao.npz', p=cp.astype('f4'), s=cs, b=bx)
+    cp = np.concatenate([cp[~bad], np.stack([a, h, c], 1), np.stack([h, b, c], 1)]); cs, co = (np.concatenate([x[~bad], x[bad], x[bad]]) for x in (cs, co))
+ar = np.linalg.norm(np.cross(cp[:, 1] - cp[:, 0], cp[:, 2] - cp[:, 0]), axis=1); cp, cs, co = (x[ar > .003] for x in (cp, cs, co))
+nomes, on = np.unique(np.r_[co, obox], return_inverse=True)
+col_artefato = []
 key = lambda xy: ((np.floor(xy[:, 0] / CELL).astype(int) + 64) << 8) | (np.floor(xy[:, 1] / CELL).astype(int) + 64)
 kv, kc, kb = key(CE), key(cp.mean(1)[:, :2]), key((bx[:, :2] + bx[:, 3:5]) / 2)
 # --- texturas: as usadas em muitas células vão para um TXD comum (pai)
@@ -176,7 +178,11 @@ for c in cells:
         st['tris'] += k; st['MB'] += len(b) / 1e6; mx['tris'] = max(mx['tris'], k); files.append((nm + '.dff', b)); objs.append(f'{mid}, {nm}, {tx}, 250, 0')
         if i == 0:
             v, f = weld(cp[ic] - org) if len(ic) else (np.zeros((0, 3)), np.zeros((0, 3), int)); s = cs[ic]
-            if len(f): g = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, s = f[g], s[g]
+            if len(f):
+                g = rw.tem_area(v, f)
+                f, s = f[g], s[g]
+                # Guarda as mesmas faces e os mesmos vértices que entram no COL3.
+                col_artefato.append((np.round(v[f] * 128) / 128 + org, s, on[ic[g]]))
             assert len(f) < 32000 and len(v) < 32000, (c, len(f)); mx['col tris'] = max(mx['col tris'], len(f)); bb = bx[ib].copy(); bb[:, :3] -= org; bb[:, 3:6] -= org
             cb = rw.col3(nm, mid, lo, hi, bb, v, f, s)
         else: cb = rw.col3(nm, mid, lo, hi, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)
@@ -210,6 +216,8 @@ for a in range(0, len(insts), 1200):
     if a == 0: txt += 'cars\n' + '\n'.join(f'{x:.3f}, {y:.3f}, {z:.3f}, {h:.4f}, {i}, -1, -1, 1, 0, 0, 0, 10000' for x, y, z, h, i in cars) + '\nend\n'
     open(OUT + f'maps/brasilia{nipl}.ipl', 'w').write(txt); nipl += 1
 import radar, rotas
+p, s, o = (np.concatenate(a) for a in zip(*col_artefato))
+np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=bx, o=o, ob=on[len(co):], nomes=nomes)
 im = radar.draw(); im.save(R + '/build/mapa.png'); files += radar.tiles(im) + rotas.gerar()
 rw.write_img(OUT + 'brasilia.img', files)
 spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf))
