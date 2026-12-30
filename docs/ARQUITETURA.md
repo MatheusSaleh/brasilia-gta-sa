@@ -14,7 +14,7 @@
 
 Leva cerca de 50 s e segue estas etapas:
 
-1. Apoia os prédios no terreno (`embasamento.py`, abaixo), aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
+1. Corrige o relevo das pistas (`relevo.py`, abaixo), apoia os prédios no terreno (`embasamento.py`, abaixo), aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
 2. Calcula a luz do dia e da noite por vértice. `BRILHO = .5` compensa o pós-processamento do GTA.
 3. Divide triângulos com aresta maior que 90 m.
 4. Reparte tudo em **células de 128 m**. Cada célula vira:
@@ -32,6 +32,14 @@ Leva cerca de 50 s e segue estas etapas:
 | `collider: 'pole'` | caixa fina na origem da instância, com raio `poleRadius` (padrão 0,22 m) × escala x, como o `poleShape` do original |
 | `collider: 'box'` ou caixa alinhada menor que 100 m | caixa |
 | resto | triângulos |
+
+`rw.col3` descarta as faces que viram linha no arredondamento de 1/128 m (veja a armadilha em [GTA-MOTOR.md](GTA-MOTOR.md)). `build/colisao.npz` guarda os triângulos após esse arredondamento e a malha de origem de cada triângulo (`o`) e caixa (`ob`), que são índices em `nomes`. O registrador de batidas e o mapa de depuração usam esse arquivo.
+
+### Relevo das pistas (`relevo.py`)
+
+O Supremo Motorista sobe cada peça de viaduto (rampas, tabuleiro, faixas, guarda-corpos) pela altura de um ponto só, e em ladeira elas não se encontravam: havia paredes de até 2,1 m na pista. `relevo.py` põe as 12 peças de cada viaduto sobre uma base única, que liga a pista de um lado à do outro, e desvira as faixas que vinham de cabeça para baixo. O perfil da lombada continua o mesmo.
+
+Ele também refaz a descida no leste do Eixo Monumental, entre o fim da praça (`x = 1302`) e a via do lago (`x = 1368`): a mesma queda, agora com inclinação constante no meio. Chão, pista, árvores e postes descem juntos. As medidas dos viadutos estão copiadas de `EIXAO`, em `layout.ts`: se mudarem lá, mude aqui.
 
 ### Embasamento (`embasamento.py`)
 

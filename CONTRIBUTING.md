@@ -36,18 +36,32 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 | `exporter/` | gera a cidade do Supremo Motorista e grava a geometria em `build/geo` |
 | `conversor/converter.py` | transforma a geometria em modelos, texturas, colisão e posições do GTA, em `build/mod` |
 | `conversor/embasamento.py` | apoia os prédios em ladeira: embasamento de concreto e pilares até o chão |
+| `conversor/relevo.py` | alinha as peças dos viadutos do Eixão e suaviza a ladeira no leste do Eixo Monumental |
 | `conversor/rw.py` | grava os formatos DFF, TXD, COL3 e IMG |
 | `conversor/rotas.py` | ruas do trânsito e calçadas dos pedestres |
 | `conversor/radar.py` | mapa do radar |
 | `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, horizonte e início do jogo |
 | `conversor/validar.py` | confere a cópia instalada e os limites do motor |
-| `conversor/diagnostico.py` | mede postes fora do lugar, objetos flutuando e degraus nas ruas |
+| `conversor/diagnostico.py` | mede postes fora do lugar, objetos flutuando, degraus, ladeiras bruscas e faces de colisão sem área |
+| `conversor/batidas.py` | dirige sozinho, ou acompanha quem dirige, e anota as batidas sem causa visível |
 | `conversor/testar.ps1` | abre o jogo, envia teclas, tira fotos e fecha |
 | `conversor/pacote.py` | monta o ZIP de Releases |
 
 Prédios, ruas e relevo mudam no [Supremo Motorista](https://github.com/MatheusSaleh/supremo-motorista), em `src/world/city/`.
 
 Eixos: `x` do GTA = `-z` do three.js (leste), `y` = `-x` (norte), `z` = `y` (altura).
+
+## Investigar batidas
+
+Depois de gerar e instalar o mapa, rode `python -X utf8 conversor/batidas.py instalar "$SA" "$COPIA"`.
+Comece um jogo novo na cópia e rode `python -X utf8 conversor/batidas.py registrar "$SA" "$COPIA"`.
+Dirija pelo ponto suspeito e encerre o registro com Ctrl+C. O arquivo `build/batidas.json` guarda as coordenadas e as malhas de colisão próximas.
+
+Para repetir os trajetos automáticos, acrescente `volta` ao comando de instalação do registrador e troque `registrar` por `volta` ao executá-lo. Essa modalidade também grava `build/rastro.csv`. O jogo desliga o trânsito durante o teste para isolar a colisão do mapa.
+
+- `python -X utf8 conversor/batidas.py ponto 453 153.4 27` lista as caixas e os triângulos perto das coordenadas dadas, com o `path` da malha.
+- `python -X utf8 conversor/batidas.py mapa 290 145 470 165` grava `build/mapa-colisao.png`, com faces íngremes em rosa e caixas em amarelo. Recortes aproximados também mostram as emendas de asfalto e concreto em ciano. Sem coordenadas, mostra a cidade inteira.
+- `python -X utf8 conversor/instalar.py --jogo "$SA" --destino "$COPIA" --script` restaura o script normal da cópia.
 
 ## Pull requests
 

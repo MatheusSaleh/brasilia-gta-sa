@@ -7,13 +7,15 @@ def alturas():
     for i, (a, b) in enumerate(zip(lo.tolist(), hi.tolist())):
         for x in range(a[0], b[0] + 1):
             for y in range(a[1], b[1] + 1): g[x, y].append(i)
-    def z(x, y, asf=False):
+    def z(x, y, asf=False, perto=None):
+        """Altura da superfície mais alta no ponto ou, com `perto`, da mais alta até 2,5 m acima dessa altura (rua sob viaduto)."""
         q = np.array(g.get((int(np.floor(x / 32)), int(np.floor(y / 32))), []), int)
         if asf: q = q[s[q] == 1]
         if not len(q): return None
         a, b, c = t[q, 0], t[q, 1], t[q, 2]; e, f = b - a, c - a; dt = e[:, 0] * f[:, 1] - f[:, 0] * e[:, 1]; px, py = x - a[:, 0], y - a[:, 1]
         u = (px * f[:, 1] - f[:, 0] * py) / dt; v = (e[:, 0] * py - px * e[:, 1]) / dt; k = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6)
-        return float((a[:, 2] + u * e[:, 2] + v * f[:, 2])[k].max()) if k.any() else None
+        if not k.any(): return None
+        h = (a[:, 2] + u * e[:, 2] + v * f[:, 2])[k]; return float(h.max() if perto is None or h.min() > perto + 2.5 else h[h <= perto + 2.5].max())
     return z
 def gerar():
     z = alturas(); S = [(np.array([-r['z1'], -r['x1']], float), np.array([-r['z2'], -r['x2']], float), r['width']) for r in json.load(open(R + '/build/geo/scene.json', encoding='utf-8'))['roads']]

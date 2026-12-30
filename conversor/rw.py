@@ -43,8 +43,16 @@ def tex_native(name, im, alpha):
     return ch(0x15, ch(1, head + b''.join(lv)) + ch(3, b''))
 def txd(tex): return ch(0x16, ch(1, S('<HH', len(tex), 2)) + b''.join(tex) + ch(3, b''))
 
+def tem_area(verts, faces):
+    """Mantém faces com altura maior que meio passo de 1/128 m após quantizar."""
+    q = np.round(verts * 128).astype('i8')[faces]
+    arestas = q[:, [1, 2, 0]] - q
+    area_dupla = np.linalg.norm(np.cross(arestas[:, 0], arestas[:, 1]), axis=1)
+    lado_maior = np.sqrt((arestas ** 2).sum(2)).max(1)
+    return area_dupla > .5 * lado_maior
 def col3(name, mid, lo, hi, boxes, verts, faces, fsurf):
     """boxes: (n,6)+superfície; verts em metros locais; faces (n,3); fsurf (n,)."""
+    if len(faces): k = tem_area(verts, faces); faces, fsurf = faces[k], fsurf[k]
     c = (lo + hi) / 2; r = float(np.linalg.norm(hi - c))
     body = b''; base = 116; ob = ov = of = 0; flags = 0
     if len(boxes): ob = base; body += b''.join(S('<6f4B', *b[:6], int(b[6]), 0, 0, 0xFF) for b in boxes); flags |= 2

@@ -40,4 +40,5 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 - **Jogo parado em ~22 MB ao abrir:** é a janela "Device Selection" esperando resposta.
 - **Estrelas ao sair da área inicial:** a estatística 181 precisa ser 4 (todas as cidades liberadas).
 - **Cores estouradas:** o pós-processamento reforça a luz. Ajuste `BRILHO`.
+- **Planos de colisão invisíveis:** a colisão é gravada em passos de 1/128 m. Uma face fina, como a do meio-fio, pode virar uma linha e ficar com normal nula. `CVector::Normalise` troca o vetor nulo por `(1, 0, 0)`. Quando os três vértices coincidem na projeção no plano YZ, o teste de arestas aceita qualquer ponto no plano vertical dentro do grupo de faces. O pacote 0.1.1 tinha 27.185 faces sem área, das quais 331 colapsavam para um ponto no plano YZ. Havia 11 em `x = 453,047`, no meio-fio norte do Eixo Monumental. `rw.col3` descarta as faces sem área e `validar.py` confere.
 - **Colisão sem objeto visível:** a colisão e o modelo carregam separados. Carros parados têm menos de 5 m, ficam fora do LOD e só aparecem quando o modelo próximo carrega.
