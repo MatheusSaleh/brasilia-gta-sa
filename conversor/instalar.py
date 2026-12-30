@@ -2,7 +2,7 @@
 
 Uso: instalar.py [--jogo PASTA] [--destino PASTA] [--streaming residente|normal] [--script] [--passeio]
 Sem argumentos, procura o jogo na Steam e pergunta o que faltar. Só usa a biblioteca padrão do Python.
---script   refaz só o início do jogo, os textos e o executável numa cópia já instalada
+--script   refaz o início do jogo, textos, executável e ajustes de população numa cópia já instalada
 --passeio  igual a --script, mais o passeio de teste de build/passeio.json (desenvolvimento, precisa de numpy)
 """
 import argparse, json, os, re, shutil, struct, subprocess, sys, zlib
@@ -38,7 +38,7 @@ def modo_instalado(pasta):
     except (FileNotFoundError, ValueError):
         return 'normal'  # instalações anteriores à pré-carga e cópias ainda sem marca
 
-def mapa(streaming):
+def mapa():
     # 1) mapa: sai San Andreas, entra Brasília
     drop = {d.lower() for d in info['drop']}; out = []; first = True
     for l in rd('data/gta.dat').splitlines():
@@ -81,7 +81,7 @@ def mapa(streaming):
     q = lambda x0, y0, x1, y1: '    '.join(f'{x:.1f} {y:.1f} -0.80000 0.00000 0.00000 0.10000 0.10000' for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))) + '  1'
     w = 'processed\n' + '\n'.join(q(*r) for r in ((1450, -900, 2600, 2300), (2600, -3000, 3000, 3000), (-3000, -3000, -2500, 3000), (-2500, 2300, 2600, 3000), (-2500, -3000, 2600, -2300))) + '\n'
     wr('data/water.dat', w); wr('data/water1.dat', w)
-    # 5) horizonte mais longe e mais memória de streaming
+    # 5) horizonte mais longe
     for n in ('timecyc.dat', 'timecycp.dat'):
         o = []
         for l in rd('data/' + n).splitlines():
@@ -89,9 +89,32 @@ def mapa(streaming):
             if len(t) > 40 and not l.startswith('/'): t[27] = f'{max(float(t[27]) * 1.6, 900):.2f}'; l = ' '.join(t)
             o.append(l)
         wr('data/' + n, '\n'.join(o) + '\n')
+
+def configuracao_populacao(streaming, remendada, so_script):
+    original = rd('stream.ini')
+    vehicles = re.compile(r'(?mi)^([ \t]*vehicles[ \t]+)(\d+)')
     memoria = 409600 if streaming == 'residente' else 204800
-    wr('stream.ini', re.sub(r'(?m)^(memory|devkit_memory)[ \t]+\d+',
-                            lambda m: f'{m[1]} {memoria}', rd('stream.ini')))
+    stream = re.sub(r'(?m)^(memory|devkit_memory)[ \t]+\d+',
+                    lambda m: f'{m[1]} {memoria}', original)
+    if so_script:
+        try:
+            with open(f'{DST}/stream.ini', encoding='latin1') as f:
+                stream = f.read()
+        except FileNotFoundError:
+            pass
+    entrada = vehicles.search(original)
+    if entrada:
+        quantidade = '22' if remendada else entrada[2]
+        stream = vehicles.sub(lambda m: m[1] + quantidade, stream)
+    ciclo = rd('data/popcycle.dat')
+    if remendada:
+        def densidade(m):
+            peds, carros = int(m[2]), int(m[4])
+            return f'{m[1]}{min(peds * 2, 70)}{m[3]}{min(carros * 2, 54)}'
+
+        # As duas primeiras colunas são as quantidades. Preserve horários e distribuição por grupo.
+        ciclo = re.sub(r'(?m)^([ \t]*)(\d+)([ \t]+)(\d+)(?=[ \t]+\d)', densidade, ciclo)
+    return stream, ciclo
 
 def pre_carregar_modelos():
     """Pede os DFFs do IDE em lotes. O script principal fica ativo e nunca os libera."""
@@ -165,8 +188,100 @@ def textos():
 
     return out
 
+# Steam x86. Cada assinatura abrange o operando que muda e as instruções vizinhas.
+# Os novos operandos apontam para constantes que já existem na .rdata.
+# Tanto os operandos quanto as constantes antigas e novas são conferidos antes de escrever.
+# Colunas: prefixo, endereço antigo, sufixo, ocorrências, endereço novo, valor antigo, valor novo.
+DISTANCIAS_POPULACAO = (
+    # CPopulation::GeneratePeds (a pé, antes dos multiplicadores de câmera e velocidade).
+    ('a9ffff d9053cc5bf00 51 dc0d', 0x8B7508, 'dec9 d95dfc d945fc d91c24 e8e2ddffff', 1, 0x8A1E70, '<d', 42.5, 120.0),
+    ('ffff d9053cc5bf00 8b16 dc0d', 0x8B7508, '8b4e04 83ec10 8bc4', 1, 0x8A1E70, '<d', 42.5, 120.0),
+    ('a9ffff d9053cc5bf00 51 dc0d', 0x8B8028, 'dec9 d95dfc d945fc d91c24', 2, 0x8B0048, '<d', 50.5, 140.0),
+    # CPopulation::AddToPopulation recalcula o intervalo ao criar um policial.
+    ('007c1eb301 e827caffff dc0d', 0x8B7508, 'd95d08 e819caffff', 1, 0x8A1E70, '<d', 42.5, 120.0),
+    ('8b00 d95d08 e819caffff dc0d', 0x8B8028, 'd95d0c e81b23e1ff', 1, 0x8B0048, '<d', 50.5, 140.0),
+    # Remoção dos pedestres comuns e dos que têm a marca de retenção adicional.
+    ('45fc dd5df4 e8c8f4ffff dc0d', 0x8A2498, 'd80d3cc5bf00 dc5d', 1, 0x8A3940, '<d', 54.5, 250.0),
+    ('f8f4ffff d9053cc5bf00 dc0d', 0x8B13F8, 'dec9 dc5df4 dfe0f6', 1, 0x8A25B8, '<d', 65.0, 270.0),
+    # CCarCtrl::GenerateOneRandomCar: raio de busca, teto por modelo e intervalo à vista.
+    # O teto por modelo é max(distância do modelo, 170 m) no original.
+    ('5df4 d945f4 dc15', 0x8A2370, 'dfe0 f6c405 7a08', 1, 0x8B0130, '<d', 170.0, 320.0),
+    ('057a08 ddd8 d905', 0x8A236C, 'd95dfc d945ac d9', 1, 0x8AFEC0, '<f', 170.0, 320.0),
+    ('d95c2404 d9053cc5bf00 dc0d', 0x8A1B18, 'd95dfc d945fc d91c', 1, 0x8A25B8, '<d', 160.0, 270.0),
+    ('e0f6c405 0f8b88000000 dc0d', 0x8A24E8, 'ded9 dfe0 f6c44174', 1, 0x8A3940, '<d', 150.0, 250.0),
+    ('a832fdff d9053cc5bf00 dc0d', 0x8A1E70, 'ded9 dfe0 f6c44174', 1, 0x8A3940, '<d', 120.0, 250.0),
+    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: faixa dos carros de vaga.
+    ('b301 d9053cc5bf00 dc0d', 0x8A1B18, 'd945f0 d8d1 dfe0 f6', 1, 0x8A2428, '<d', 160.0, 300.0),
+    # CCarCtrl::PossiblyRemoveVehicle: distância à vista, antes do fator do modelo.
+    ('8a00eb0c d9053cc5bf00 dc0d', 0x8A2370, 'd95d08 d905d4cdbf', 1, 0x8A1C28, '<d', 170.0, 350.0),
+    # CVisibilityPlugins::SetRenderWareCamera: LOD distante de veículos e LOD/fade de pedestres.
+    ('d9c9 d91d4840d100 d9c9 dc0d', 0x8A24E8, 'dcc8 d95d08 d94508', 1, 0x8A1C28, '<d', 150.0, 350.0),
+    ('d100 d91d4040d100 d9c1 dc0d', 0x8A1D30, 'dcc8 d91d3c40d100', 1, 0x8A31D8, '<d', 60.0, 225.0),
+    ('dcc8 d91d4c40d100 d9c0 dd05', 0x8A30D0, 'dcc9 d9c1 deca d9c9', 1, 0x8A3940, '<d', 70.0, 250.0),
+)
+
+# Cada entrada traz uma assinatura e as posições dos limites a trocar dentro dela.
+LIMITES_POPULACAO = (
+    # CCarCtrl::GenerateRandomCars: 45 → 60 carros aleatórios.
+    ('833dd40b9e00 2d d905fc0b9e00 d90550fdc000 dc35381d', ((6, 60),)),
+    # Inicialização do jogo: 12 → 64 carros em uso e 25 → 55 pedestres civis.
+    ('83c404 c705a84191000c000000 c705b85c940019000000 5ec3', ((9, 64), (19, 55))),
+    # CPopulation::Initialise também reinicia o limite de pedestres civis.
+    ('c705b45c9400ffffffff c705b85c940019000000 c705bc5c94', ((16, 55),)),
+)
+
+def remenda_populacao(x):
+    """Aplica todos os ajustes de população juntos ou devolve None."""
+    if x[:2] != b'MZ':
+        return None
+    pe, = struct.unpack_from('<I', x, 0x3c)
+    if x[pe:pe + 6] != b'PE\0\0\x4c\x01':
+        return None
+    secoes, = struct.unpack_from('<H', x, pe + 6)
+    tam_opcional, = struct.unpack_from('<H', x, pe + 20)
+    opcional = pe + 24
+    tipo, = struct.unpack_from('<H', x, opcional)
+    if tipo != 0x10b:
+        return None
+    base, = struct.unpack_from('<I', x, opcional + 28)
+    tabela = opcional + tam_opcional
+    secoes_pe = {}
+    for i in range(secoes):
+        offset = tabela + 40 * i
+        nome, virtual, rva, tamanho, inicio = struct.unpack_from('<8sIIII', x, offset)
+        secoes_pe[nome.rstrip(b'\0')] = (base + rva, inicio, min(virtual, tamanho))
+    if not {b'.text', b'.rdata'} <= secoes_pe.keys():
+        return None
+    _, inicio, tamanho = secoes_pe[b'.text']
+    codigo = x[inicio:inicio + tamanho]
+    rdata, inicio_dados, tamanho_dados = secoes_pe[b'.rdata']
+    dados = x[inicio_dados:inicio_dados + tamanho_dados]
+    alterado = bytearray(x)
+    for antes, original, depois, total, destino, formato, de, para in DISTANCIAS_POPULACAO:
+        prefixo = bytes.fromhex(antes)
+        assinatura = prefixo + P('<I', original) + bytes.fromhex(depois)
+        if codigo.count(assinatura) != total:
+            return None
+        for endereco, valor in ((original, de), (destino, para)):
+            pos = endereco - rdata
+            esperado = P(formato, valor)
+            if pos < 0 or dados[pos:pos + len(esperado)] != esperado:
+                return None
+        for ocorrencia in re.finditer(re.escape(assinatura), codigo):
+            pos = inicio + ocorrencia.start() + len(prefixo)
+            alterado[pos:pos + 4] = P('<I', destino)
+
+    for trecho, limites in LIMITES_POPULACAO:
+        assinatura = bytes.fromhex(trecho)
+        if codigo.count(assinatura) != 1:
+            return None
+        pos = inicio + codigo.index(assinatura)
+        for offset, limite in limites:
+            alterado[pos + offset] = limite
+    return bytes(alterado)
+
 def executavel():
-    """Pasta de usuário própria (não toca nos saves e configurações do GTA original) e correção do mouse."""
+    """Devolve o executável pronto e indica se recebeu o remendo de população."""
     x = open(f'{SA}/{exe(SA)}', 'rb').read(); a = b'GTA San Andreas User Files'
     if a not in x: raise Erro('Este executável do GTA não é compatível (pasta de usuário não encontrada).')
     x = x.replace(a, b'GTA Brasilia User Files'.ljust(len(a), b'\0'))
@@ -174,10 +289,20 @@ def executavel():
     # registro do novo se perde e a câmera e os cliques param. Os 3 trechos são pulados (je -> jmp): vale o mouse da abertura.
     alvo = lambda m, g: m.end(g) + struct.unpack('<i', m[g])[0]
     m = list(re.finditer(rb'\x84\xc0(\x74).\xe8(....)(?:\x6a[\x00\x01]|[\x50-\x57])\xe8(....)\x83\xc4\x04', x, re.S))
-    if len(m) != 3 or len({(alvo(q, 2), alvo(q, 3)) for q in m}) != 1: print('  aviso: correção do mouse não aplicada (executável diferente do testado)'); return x
-    b = bytearray(x)
-    for q in m: b[q.start(1)] = 0xEB
-    return bytes(b)
+    if len(m) == 3 and len({(alvo(q, 2), alvo(q, 3)) for q in m}) == 1:
+        b = bytearray(x)
+        for q in m: b[q.start(1)] = 0xEB
+        x = bytes(b)
+    else:
+        print('  aviso: correção do mouse não aplicada (executável diferente do testado)')
+    try:
+        populacao = remenda_populacao(x)
+    except struct.error:
+        populacao = None
+    if populacao is None:
+        print('  aviso: ajustes de trânsito e pedestres não aplicados (assinaturas diferentes das testadas)')
+        return x, False
+    return populacao, True
 
 def copia(streaming):
     fs = [os.path.relpath(os.path.join(r, f), SA) for r, _, q in os.walk(SA) for f in q]
@@ -237,10 +362,14 @@ def main():
                 streaming = 'residente' if op.startswith('r') else 'normal'
                 break
     print('Conferindo a versão do jogo...')
-    try: s, g, e = script(a.passeio, streaming), textos(), executavel()  # tudo em memória: se a versão não servir, nada é copiado
+    try:
+        s, g = script(a.passeio, streaming), textos()
+        e, remendada = executavel()
+        stream, ciclo = configuracao_populacao(streaming, remendada, so)
     except (AssertionError, ValueError, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
-    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(streaming); xinput()
+    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(); xinput()
     grava('data/script/main.scm', s); grava(exe(SA), e)
+    wr('stream.ini', stream); wr('data/popcycle.dat', ciclo)
     for l, b in g.items(): grava(f'text/{l}.gxt', b)
     grava(MARCA, json.dumps({'estado': 'instalado', 'versao': info.get('versao'), 'streaming': streaming}).encode())
     print(f'\nPronto! Abra {os.path.join(DST, exe(SA))} e escolha Start Game.\nO GTA original não foi alterado. Para desinstalar, apague a pasta da cópia.')
