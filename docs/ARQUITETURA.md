@@ -65,7 +65,7 @@ Lê `roads` e gera nós de carro e de pedestre em 64 arquivos. A altura vem da s
 3. Tira de `gta.dat` e dos IMG os modelos, colisões, posições e rotas das regiões de San Andreas. Os arquivos `generic`, `interior` e `leveldes` ficam: vegetação e objetos do jogo continuam disponíveis.
 4. Aplica mapa, água, horizonte (`timecyc`) e memória de streaming (`stream.ini`).
 5. Troca o começo do `main.scm`: CJ vestido na Esplanada, sem missões, cidades liberadas. No modo residente, pede os modelos do `brasilia.ide` em lotes de 64 ainda na tela preta. O script continua ativo durante a partida e mantém os modelos pedidos.
-6. Remenda o executável: pasta de usuário própria e correção do mouse.
+6. Remenda o executável da cópia para usar pasta de usuário própria, corrigir o mouse e ampliar as distâncias de população. Quando o conjunto de assinaturas de população confere, também ajusta `popcycle.dat` e o número de modelos de veículos em `stream.ini`.
 
 ## 4. Pacote (`conversor/pacote.py`)
 

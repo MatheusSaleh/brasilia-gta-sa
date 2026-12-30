@@ -20,11 +20,27 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 ## Distâncias
 
 - Modelos comuns somem perto de 300 m (`MAX_LOD_DISTANCE`). Além disso, o objeto é tratado como LOD.
-- Pedestres nascem **à vista** entre 42,5 e 50,5 m do jogador, e fora da vista entre 15 e 25 m. O multiplicador vai até 1,5 com o carro rápido (`CPopulation::PedCreationDistMultiplier`, `0x6116C0`).
+- No executável original, pedestres nascem **à vista** entre 42,5 e 50,5 m do jogador, e fora da vista entre 15 e 25 m. O multiplicador de velocidade vai até 1,5 com o carro rápido (`CPopulation::PedCreationDistMultiplier`, `0x6116C0` na 1.0).
 - Carros de vaga (`cars` do IPL) aparecem a cerca de 160 m.
 - `TheCamera.m_fGenerationDistMultiplier` multiplica as distâncias de pedestres, carros de vaga e o nível de detalhe dos veículos.
-- O trânsito nasce em `CCarCtrl::GenerateOneRandomCar` (`0x430050`), que o gta-reversed ainda não traduziu.
 - O IDE de Brasília usa 299 m para os modelos próximos. A distância é medida a partir da origem da célula, por isso o modelo distante inclui árvores e carros estáticos.
+
+### Trânsito e pedestres na Steam
+
+Endereços virtuais da compilação de 5.971.456 bytes, com base de imagem `0x400000`. Os valores em metros são anteriores aos multiplicadores do motor.
+
+| Trecho da Steam | Original | Brasília |
+|---|---|---|
+| `CCarCtrl::GenerateOneRandomCar` (`0x431FB0`, equivalente a `0x430050` na 1.0) | `GenerateCarCreationCoors2` (`0x425A60`) recebe raio de 160 m. À vista, o gerador verifica um teto por modelo de pelo menos 170 m e mínimos de 150 m do centro do jogador e 120 m da câmera. | Raio de 270 m, teto por modelo de pelo menos 320 m e mínimos de 250 m do jogador e da câmera. |
+| `CCarCtrl::PossiblyRemoveVehicle` (`0x426990`) | 170 m à vista, com fator por modelo. Veículos fora da tela podem sair antes. | 350 m à vista, com o mesmo fator por modelo. |
+| Geradores de vaga (`0x6F4334`) | Janela de 20 m antes do limite de 160 m, multiplicado pela câmera. | Janela de 20 m antes do limite de 300 m. |
+| Geração contínua de pedestres (instruções a partir de `0x6346AF`) | 42,5–50,5 m à vista. A Steam lê os valores em precisão dupla. | 120–140 m à vista, incluindo o recálculo para policiais em `0x632500`. |
+| Remoção de pedestres (comparações a partir de `0x62FB93`) | 54,5 m para comuns e 65 m para os marcados para permanecer mais longe. | 250 e 270 m. |
+| `CVisibilityPlugins::SetRenderWareCamera` (`0x766FE0`) | O LOD distante dos veículos usa 150 m. LOD e fade dos pedestres usam 60 e 70 m. | 350 m para veículos e 225/250 m para pedestres. |
+
+Os limites de geração de carros em uso, carros aleatórios e pedestres civis passam de 12/45/25 para 64/60/55, respectivamente. O `popcycle.dat` duplica as duas primeiras colunas de cada horário, até 70 pedestres e 54 carros. `vehicles` no `stream.ini` passa de 12 para 22 modelos. Os pools continuam em 110 veículos e 140 pedestres.
+
+O instalador só aplica o conjunto se todas as assinaturas aparecerem nas quantidades esperadas e as constantes conferirem. Numa compilação diferente, avisa e conserva população e streaming de veículos do jogo original.
 
 ## Streaming de Brasília
 
