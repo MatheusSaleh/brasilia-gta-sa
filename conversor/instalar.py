@@ -5,7 +5,7 @@ Sem argumentos, procura o jogo na Steam e pergunta o que faltar. Só usa a bibli
 --script   refaz o início do jogo, textos, executável e ajustes de população numa cópia já instalada
 --passeio  igual a --script, mais o passeio de teste de build/passeio.json (desenvolvimento, precisa de numpy)
 """
-import argparse, json, os, re, shutil, struct, subprocess, sys, zlib
+import argparse, json, math, os, re, shutil, struct, subprocess, sys, zlib
 AQUI = os.path.dirname(os.path.abspath(__file__)); R = os.path.dirname(AQUI)
 MOD = next((p for p in (AQUI + '/mod/', R + '/build/mod/') if os.path.exists(p + 'info.json')), None)
 MARCA = 'brasilia-mod.json'; EXES = ('gta-sa.exe', 'gta_sa.exe'); P = struct.pack
@@ -62,33 +62,120 @@ def fecha_dxt(im, dxt3):
                 for k, p in enumerate(b): i |= min(range(4), key=lambda j: sum((u - v) ** 2 for u, v in zip(q[j], p))) << 2 * k
             o.append(P('<HHI', c0, c1, i))
     return b''.join(o)
-def texturas():
-    """TXD com as texturas do próprio jogo que os prédios usam, tiradas do gta3.img de quem instala.
-
-    Muitas vêm sem mipmaps e cintilariam nas fachadas: os níveis que faltam são feitos aqui."""
-    quer = {}; r = []
-    for t, n in info.get('texturas', ()): quer.setdefault(t + '.txd', set()).add(n)
-    with open(f'{SA}/models/gta3.img', 'rb') as f:
+def itens(b, o, e):
+    """Blocos RenderWare entre o e e: (tipo, início dos dados, tamanho)."""
+    while o + 12 <= e:
+        t, n = struct.unpack_from('<II', b, o)
+        if not t: return
+        yield t, o + 12, n; o += 12 + n
+bloco = lambda t, d: P('<III', t, len(d), 0x1803FFFF) + d
+def arquivos_img(caminho, nomes):
+    """Lê de um IMG os arquivos pedidos (nomes em minúsculas)."""
+    r = {}
+    with open(caminho, 'rb') as f:
         for x in [f.read(32) for _ in range(struct.unpack('<4sI', f.read(8))[1])]:
-            nomes = quer.get(x[8:].split(b'\0')[0].decode('latin1').lower())
-            if not nomes: continue
-            o, s = struct.unpack_from('<IH', x); f.seek(o * 2048); b = f.read(s * 2048); p = 28
-            while p + 12 <= len(b) and struct.unpack_from('<I', b, p)[0] == 0x15:
-                fim = p + 12 + struct.unpack_from('<I', b, p + 4)[0]; c = p + 24; n = b[c + 8:c + 40].split(b'\0')[0].decode('latin1').lower(); fmt, fcc, w, h, bits, lv, tipo, fl = struct.unpack_from('<I4sHHBBBB', b, c + 72)
-                if n in nomes:
-                    if struct.unpack_from('<I', b, c)[0] != 9 or fcc not in (b'DXT1', b'DXT3') or w % 4 or h % 4: raise ValueError('formato da textura ' + n)
-                    nomes.discard(n); q = c + 88; niveis = []
-                    for _ in range(lv): k = struct.unpack_from('<I', b, q)[0]; niveis.append(b[q + 4:q + 4 + k]); q += 4 + k
-                    if lv == 1:
-                        im = abre_dxt(niveis[0], w, h, fcc == b'DXT3')
-                        while min(len(im), len(im[0])) > 4:
-                            im = [[tuple(sum(v) // 4 for v in zip(l[i], l[i + 1], m[i], m[i + 1])) for i in range(0, len(l), 2)] for l, m in zip(im[::2], im[1::2])]; niveis.append(fecha_dxt(im, fcc == b'DXT3'))
-                    niveis = [v for v in niveis if v]; d = P('<II', 9, 0x1106) + n.encode().ljust(32, b'\0') + b'\0' * 32 + P('<I4sHHBBBB', fmt | 0x8000, fcc, w, h, bits, len(niveis), tipo, fl) + b''.join(P('<I', len(v)) + v for v in niveis)
-                    r.append(P('<III', 0x15, len(d) + 24, 0x1803FFFF) + P('<III', 1, len(d), 0x1803FFFF) + d + P('<III', 3, 0, 0x1803FFFF))
-                p = fim
-    falta = sorted(n for v in quer.values() for n in v)
+            n = x[8:].split(b'\0')[0].decode('latin1').lower()
+            if n in nomes: o, k = struct.unpack_from('<IH', x); f.seek(o * 2048); r[n] = f.read(k * 2048)
+    return r
+def texturas_de(b):
+    """Texturas de um TXD: nome -> (fmt, fcc, largura, altura, bits, tipo, opções, níveis)."""
+    r = {}
+    for t, c, _ in itens(b, 28, len(b)):
+        if t != 0x15: continue
+        c += 12; n = b[c + 8:c + 40].split(b'\0')[0].decode('latin1').lower(); fmt, fcc, w, h, bits, lv, tipo, fl = struct.unpack_from('<I4sHHBBBB', b, c + 72); q = c + 88; niveis = []
+        for _ in range(lv): k = struct.unpack_from('<I', b, q)[0]; niveis.append(b[q + 4:q + 4 + k]); q += 4 + k
+        r[n] = (struct.unpack_from('<I', b, c)[0], fmt, fcc, w, h, bits, tipo, fl, niveis)
+    return r
+def textura(n, dados):
+    """Refaz uma textura do jogo com todos os mipmaps: muitas vêm com um nível só e cintilariam ao longe."""
+    plat, fmt, fcc, w, h, bits, tipo, fl, niveis = dados; bruta = fcc in (b'\x15\0\0\0', b'\x16\0\0\0') and bits == 32
+    if plat != 9 or not bruta and fcc not in (b'DXT1', b'DXT3') or w % 4 or h % 4: raise ValueError('formato da textura ' + n)
+    if bruta: d = niveis[0]; im = [[(d[k + 2], d[k + 1], d[k], 255) for k in range(4 * w * y, 4 * w * (y + 1), 4)] for y in range(h)]; fmt, fcc, bits, fl = 0x200, b'DXT1', 16, 8; niveis = [fecha_dxt(im, False)]
+    elif len(niveis) == 1: im = abre_dxt(niveis[0], w, h, fcc == b'DXT3')
+    if len(niveis) == 1:
+        while min(len(im), len(im[0])) > 4:
+            im = [[tuple(sum(v) // 4 for v in zip(l[i], l[i + 1], m[i], m[i + 1])) for i in range(0, len(l), 2)] for l, m in zip(im[::2], im[1::2])]; niveis.append(fecha_dxt(im, fcc == b'DXT3'))
+    niveis = [v for v in niveis if v]
+    return bloco(0x15, bloco(1, P('<II', 9, 0x1106) + n.encode().ljust(32, b'\0') + b'\0' * 32 + P('<I4sHHBBBB', fmt | 0x8000, fcc, w, h, bits, len(niveis), tipo, fl) + b''.join(P('<I', len(v)) + v for v in niveis)) + bloco(3, b''))
+def txd(r): return bloco(0x16, bloco(1, P('<HH', len(r), 2)) + b''.join(r) + bloco(3, b''))
+def texturas():
+    """TXD com as texturas do próprio jogo que os prédios usam, tiradas do gta3.img de quem instala."""
+    quer = {}; r = []; falta = []
+    for t, n in info.get('texturas', ()): quer.setdefault(t + '.txd', set()).add(n)
+    tem = arquivos_img(f'{SA}/models/gta3.img', quer)
+    for t, nomes in quer.items():
+        d = texturas_de(tem[t]) if t in tem else {}; falta += sorted(nomes - set(d)); r += [textura(n, d[n]) for n in d if n in nomes]
     if falta: raise ValueError('texturas ausentes no jogo: ' + ', '.join(falta))
-    d = P('<III', 1, 4, 0x1803FFFF) + P('<HH', len(r), 2) + b''.join(r) + P('<III', 3, 0, 0x1803FFFF); return P('<III', 0x16, len(d), 0x1803FFFF) + d
+    return txd(r)
+
+# --- carros parados vistos de longe ---------------------------------------------------------------------------------
+SOL = (.4505, -.3504, .8209); LUZ_CARRO = .55, .30  # direção do sol e brilho de dia e de noite
+ENCOLHE = .97  # o modelo parado fica por dentro do carro de verdade enquanto os dois aparecem juntos
+def molde(b, textura_propria):
+    """O chassis_vlo de um veículo, que o motor usa ao longe: [(textura, cor, vértices, triângulos)] e a altura do eixo das rodas."""
+    (_, o, n), = [q for q in itens(b, 0, len(b)) if q[0] == 0x10][:1]; partes = list(itens(b, o, o + n)); lista = next(q for q in partes if q[0] == 0xE); q = list(itens(b, lista[1], lista[1] + lista[2])); k = struct.unpack_from('<i', b, q[0][1])[0]
+    quadros = [struct.unpack_from('<12fi', b, q[0][1] + 4 + 56 * i) for i in range(k)]; nomes = [next((b[c:c + m].decode('latin1').lower() for t, c, m in itens(b, a, a + l) if t == 0x253F2FE), '') for _, a, l in q[1:]]
+    def leva(i, p, direcao=False):
+        while i >= 0:
+            m = quadros[i]; p = [sum(p[l] * m[3 * l + c] for l in range(3)) + (0 if direcao else m[9 + c]) for c in range(3)]; i = m[12]
+        return p
+    geo = next(q for q in partes if q[0] == 0x1A); geo = [q for q in itens(b, geo[1], geo[1] + geo[2]) if q[0] == 0xF]
+    f, g = next(v for v in (struct.unpack_from('<2i', b, a + 12) for t, a, _ in partes if t == 0x14) if nomes[v[0]] == 'chassis_vlo'); a, l = geo[g][1:]
+    fl, uvs, _, nt, nv, _ = struct.unpack_from('<HBBiii', b, a + 12); uvs = uvs or (2 if fl & 0x80 else 1 if fl & 4 else 0); p = a + 28 + 4 * nv * bool(fl & 8); uv = struct.unpack_from(f'<{2 * nv}f', b, p); p += 8 * nv * uvs
+    tri = struct.unpack_from(f'<{4 * nt}H', b, p); p += 8 * nt + 16; tem_p, tem_n = struct.unpack_from('<2i', b, p); pos = struct.unpack_from(f'<{3 * nv}f', b, p + 8); nor = struct.unpack_from(f'<{3 * nv}f', b, p + 8 + 12 * nv)
+    if not (uvs and tem_p and tem_n): raise ValueError('modelo de veículo diferente do esperado')
+    P_ = [leva(f, pos[3 * i:3 * i + 3]) for i in range(nv)]; N = [leva(f, nor[3 * i:3 * i + 3], True) for i in range(nv)]; meio = (min(v[2] for v in P_) + max(v[2] for v in P_)) / 2; r = []
+    mats = next(q for q in itens(b, a, a + l) if q[0] == 8)
+    for i, (_, c, m) in enumerate(q for q in itens(b, mats[1], mats[1] + mats[2]) if q[0] == 7):
+        cor = struct.unpack_from('<3B', b, c + 16); tex = next((b[c2:c2 + m2].split(b'\0')[0].decode('latin1').lower() for t, c1, m1 in itens(b, c, c + m) if t == 6 for t2, c2, m2 in itens(b, c1, c1 + m1) if t2 == 2), '')
+        fs = [(tri[4 * k + 1], tri[4 * k], tri[4 * k + 3]) for k in range(nt) if tri[4 * k + 2] == i]; us = sorted({v for x in fs for v in x}); novo = {v: k for k, v in enumerate(us)}
+        cor = 0 if cor == (60, 255, 0) else 1 if cor == (255, 0, 175) else (255, 255, 255) if cor in ((255, 175, 0), (0, 255, 200), (185, 255, 0), (255, 60, 0)) else cor  # cores que o jogo troca: as da pintura e as das lanternas
+        if fs: r.append((tex, cor, [(P_[v][0] * ENCOLHE, P_[v][1] * ENCOLHE, meio + (P_[v][2] - meio) * ENCOLHE, *N[v], uv[2 * v], uv[2 * v + 1]) for v in us], [tuple(novo[v] for v in x) for x in fs])); textura_propria.add(tex)
+    return r, leva(nomes.index('wheel_lf_dummy'), (0, 0, 0))[2]
+def monta_grupo(nome, origem, carros, moldes, paleta):
+    """DFF com os carros parados de um grupo de vagas, já na posição, com a cor e a luz nos vértices."""
+    V, U, dia, noite = [], [], [], []; T = {}; ox, oy, oz = origem
+    for m, x, y, z, g, sobe, lado, c1, c2 in carros:
+        partes, alto = moldes[m]; s, c = math.sin(g), math.cos(g); k = 1 / math.sqrt(1 + sobe * sobe); f = (-s * k, c * k, sobe * k); d = c * f[0] + s * f[1] + lado * f[2]; r = (c - f[0] * d, s - f[1] * d, lado - f[2] * d); k = 1 / math.sqrt(sum(v * v for v in r)); r = tuple(v * k for v in r)
+        u = (r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]); luz = [sum(a * b for a, b in zip(e, SOL)) for e in (r, f, u)]; x, y, z = x - ox, y - oy, z + alto - oz
+        for tex, cor, vs, fs in partes:
+            cor = paleta[c1] if cor == 0 else paleta[c2] if cor == 1 else cor; n = len(V); T.setdefault(tex, []).extend((a + n, b + n, e + n) for a, b, e in fs)
+            for px, py, pz, nx, ny, nz, uu, vv in vs:
+                V.append((x + r[0] * px + f[0] * py + u[0] * pz, y + r[1] * px + f[1] * py + u[1] * pz, z + r[2] * px + f[2] * py + u[2] * pz)); U += (uu, vv)
+                q = .60 + .42 * max(0, nx * luz[0] + ny * luz[1] + nz * luz[2]) + .06 * nz
+                for lista, b, tom in ((dia, LUZ_CARRO[0], (1, 1, 1)), (noite, LUZ_CARRO[1], (.92, .94, 1.12))): lista += (min(255, int(cor[0] * q * b * tom[0])), min(255, int(cor[1] * q * b * tom[1])), min(255, int(cor[2] * q * b * tom[2])), 255)
+    nv = len(V); nt = sum(map(len, T.values())); lo, hi = ([f(v[i] for v in V) for i in range(3)] for f in (min, max)); c = [(a + b) / 2 for a, b in zip(lo, hi)]; raio = max(math.dist(v, c) for v in V) + .01
+    if nv > 65000: raise ValueError('grupo de vagas grande demais')
+    geo = P('<HBBiii', 0x2E, 1, 0, nt, nv, 1) + bytes(dia) + P(f'<{2 * nv}f', *U) + b''.join(P('<4H', b, a, i, e) for i, t in enumerate(T.values()) for a, b, e in t) + P('<4fii', *c, raio, 1, 0) + P(f'<{3 * nv}f', *(w for v in V for w in v))
+    texto = lambda s: bloco(2, s.encode('latin1') + b'\0' * (4 - len(s) % 4)); vazio = bloco(3, b'')
+    mats = b''.join(bloco(7, bloco(1, P('<I4BIi3f', 0, 255, 255, 255, 255, 0, bool(t), 1, 0, 1)) + (bloco(6, bloco(1, P('<I', 0x1106)) + texto(t) + texto('') + vazio) if t else b'') + vazio) for t in T)
+    faixas = b''.join(P('<II', 3 * len(t), i) + P(f'<{3 * len(t)}I', *(v for x in t for v in x)) for i, t in enumerate(T.values()))
+    geo = bloco(0xF, bloco(1, geo) + bloco(8, bloco(1, P('<i', len(T)) + P('<i', -1) * len(T)) + mats) + bloco(3, bloco(0x50E, P('<III', 0, len(T), nt * 3) + faixas) + bloco(0x253F2F9, P('<I', 1) + bytes(noite))))
+    quadro = bloco(0xE, bloco(1, P('<i12fiI', 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, -1, 0)) + bloco(3, bloco(0x253F2FE, nome.encode())))
+    return bloco(0x10, bloco(1, P('<3i', 1, 0, 0)) + quadro + bloco(0x1A, bloco(1, P('<i', 1)) + geo) + bloco(0x14, bloco(1, P('<4i', 0, 0, 5, 0)) + vazio) + vazio)
+def carros_parados():
+    """Arquivos dos carros parados distantes, feitos com os veículos do jogo de quem instala. Ficam só na cópia dele."""
+    with open(MOD + 'vagas.json') as f: v = json.load(f)
+    nomes = {int(i): n for i, n in v['modelos'].items()}; tem = arquivos_img(f'{SA}/models/gta3.img', {n + e for n in nomes.values() for e in ('.dff', '.txd')}); usadas = set(); moldes = {}; roda = {}
+    for l in rd('data/vehicles.ide').splitlines():
+        c = [x.strip() for x in l.split('#')[0].split(',')]
+        if len(c) >= 14 and c[0].isdigit(): roda[int(c[0])] = float(c[12]) / 2
+    for i, n in nomes.items():
+        if n + '.dff' not in tem or i not in roda: raise ValueError('veículo ausente no jogo: ' + n)
+        partes, eixo = molde(tem[n + '.dff'], usadas); moldes[i] = partes, roda[i] - eixo
+    paleta = []; dentro = False
+    for l in rd('data/carcols.dat').splitlines():
+        l = l.split('#')[0].strip()
+        if l == 'col': dentro = True
+        elif l == 'end': dentro = False
+        elif dentro and l: paleta.append(tuple(int(x) for x in re.split(r'[,.\s]+', l)[:3]))  # uma linha do jogo traz ponto no lugar da vírgula
+    with open(f'{SA}/models/generic/vehicle.txd', 'rb') as f: fontes = [texturas_de(f.read())]
+    fontes += [texturas_de(tem[n + '.txd']) for n in nomes.values() if n + '.txd' in tem]; r = []
+    for t in sorted(usadas - {''}):
+        d = next((q[t] for q in fontes if t in q), None)
+        if not d: raise ValueError('textura de veículo ausente no jogo: ' + t)
+        r.append(textura(t, d))
+    return {'bsbcar.txd': txd(r), **{n + '.dff': monta_grupo(n, o, c, moldes, paleta) for n, o, c in v['grupos']}}
 
 # céu de Brasília na seca, nas oito horas do timecyc: alto do céu, horizonte, nuvens baixas, base das nuvens, filtros de cor 1 e 2
 CEU = (((3, 6, 20), (10, 16, 38), (12, 16, 30), (6, 8, 16), (100, 106, 128), (62, 66, 84)),        # meia-noite
@@ -113,7 +200,7 @@ def ceu(texto):
         o.append(l)
     return '\n'.join(o) + '\n'
 
-def mapa(txd):
+def mapa(feitos):
     # 1) mapa: sai San Andreas, entra Brasília
     drop = {d.lower() for d in info['drop']}; out = []; first = True
     for l in rd('data/gta.dat').splitlines():
@@ -159,9 +246,11 @@ def mapa(txd):
         with open(f'{DST}/models/{n}', 'r+b') as f: f.write(P('<4sI', b'VER2', len(keep)) + b''.join(keep) + b'\0' * 32 * (c - len(keep)))
     # 3) mapa pronto, com radar e rotas
     shutil.copyfile(MOD + 'brasilia.img', f'{DST}/models/brasilia.img')
-    with open(f'{DST}/models/brasilia.img', 'r+b') as f:  # as texturas do jogo entram no fim, no lugar do TXD vazio que o mapa traz
-        n = struct.unpack('<4sI', f.read(8))[1]; k = next((i for i in range(n) if f.read(32)[8:].split(b'\0')[0] == b'bsbgta.txd'), None)
-        if k is not None: s = (len(txd) + 2047) // 2048; f.seek(0, 2); o = f.tell(); f.write(txd.ljust(s * 2048, b'\0')); f.seek(8 + 32 * k); f.write(P('<IH', o // 2048, s))
+    with open(f'{DST}/models/brasilia.img', 'r+b') as f:  # o que é feito com recursos do jogo entra no fim, no lugar dos arquivos vazios que o mapa traz
+        n = struct.unpack('<4sI', f.read(8))[1]; indice = [f.read(32)[8:].split(b'\0')[0].decode('latin1') for _ in range(n)]; f.seek(0, 2); o = f.tell() // 2048
+        for k, nome in enumerate(indice):
+            if nome not in feitos: continue
+            d = feitos[nome]; t = (len(d) + 2047) // 2048; f.seek(o * 2048); f.write(d.ljust(t * 2048, b'\0')); f.seek(8 + 32 * k); f.write(P('<IH', o, t)); o += t
     # 4) água: Lago Paranoá e a borda do mapa no mesmo nível
     q = lambda x0, y0, x1, y1: '    '.join(f'{x:.1f} {y:.1f} -0.80000 0.00000 0.00000 0.10000 0.10000' for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))) + '  1'
     w = 'processed\n' + '\n'.join(q(*r) for r in ((1450, -900, 2600, 2300), (2600, -3000, 3000, 3000), (-3000, -3000, -2500, 3000), (-2500, 2300, 2600, 3000), (-2500, -3000, 2600, -2300))) + '\n'
@@ -169,12 +258,12 @@ def mapa(txd):
     # 5) céu e horizonte
     for n in ('timecyc.dat', 'timecycp.dat'): wr('data/' + n, ceu(rd('data/' + n)))
 
+MEMORIA = {'residente': 524288, 'normal': 204800}  # KiB para os modelos carregados
 def configuracao_populacao(streaming, remendada, so_script):
     original = rd('stream.ini')
     vehicles = re.compile(r'(?mi)^([ \t]*vehicles[ \t]+)(\d+)')
-    memoria = 524288 if streaming == 'residente' else 204800
     stream = re.sub(r'(?m)^(memory|devkit_memory)[ \t]+\d+',
-                    lambda m: f'{m[1]} {memoria}', original)
+                    lambda m: f'{m[1]} {MEMORIA[streaming]}', original)
     if so_script:
         try:
             with open(f'{DST}/stream.ini', encoding='latin1') as f:
@@ -204,7 +293,7 @@ def pre_carregar_modelos():
             linha = linha.split('#', 1)[0].strip()
             if linha == 'objs': objetos = True
             elif linha == 'end': objetos = False
-            elif objetos and linha and linha.split(',')[1].strip()[:3] != 'bsd': ids.append(int(linha.split(',', 1)[0]))  # o relevo fino carrega por distância
+            elif objetos and linha and linha.split(',')[1].strip()[:3] not in ('bsd', 'loc'): ids.append(int(linha.split(',', 1)[0]))  # o relevo fino e os carros parados carregam por distância
     if not ids or len(set(ids)) != len(ids) or any(not 0 <= i < 20000 for i in ids):
         raise Erro('A seção objs de brasilia.ide não contém uma lista válida de modelos.')
 
@@ -290,8 +379,12 @@ DISTANCIAS_STEAM = (
     ('d95c2404 d9053cc5bf00 dc0d', 0x8A1B18, 'd95dfc d945fc d91c', 1, 0x8A25B8, '<d', 160.0, 270.0),
     ('e0f6c405 0f8b88000000 dc0d', 0x8A24E8, 'ded9 dfe0 f6c44174', 1, 0x8A3940, '<d', 150.0, 250.0),
     ('a832fdff d9053cc5bf00 dc0d', 0x8A1E70, 'ded9 dfe0 f6c44174', 1, 0x8A3940, '<d', 120.0, 250.0),
-    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: faixa dos carros de vaga.
-    ('b301 d9053cc5bf00 dc0d', 0x8A1B18, 'd945f0 d8d1 dfe0 f6', 1, 0x8A2428, '<d', 160.0, 300.0),
+    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: os carros de vaga surgem a 100 m, por cima do modelo parado (carros.py).
+    ('b301 d9053cc5bf00 dc0d', 0x8A1B18, 'd945f0 d8d1 dfe0 f6', 1, 0x8A2228, '<d', 160.0, 100.0),
+    # CCarCtrl::PossiblyRemoveVehicle: os de vaga somem a 110 m. O desvio para este trecho está em LIMITES_STEAM.
+    ('7a09 d905', 0x8A1FF0, 'd95d08 0fbf8ea6040000', 1, 0x8ADB18, '<f', 70.0, 110.0),
+    # CCarGenerator::CheckForBlockage: raio de busca, no lugar do tamanho do carro, para aceitar vagas vizinhas ocupadas.
+    ('8b4e14 d94124 eb06 d905', 0x8A1F38, '0fbf5304 d95df8', 1, 0x8A1DC8, '<f', 2.0, -1.0),
     # CCarCtrl::PossiblyRemoveVehicle: distância à vista, antes do fator do modelo.
     ('8a00eb0c d9053cc5bf00 dc0d', 0x8A2370, 'd95d08 d905d4cdbf', 1, 0x8A1C28, '<d', 170.0, 350.0),
     # CVisibilityPlugins::SetRenderWareCamera: LOD distante de veículos e LOD/fade de pedestres.
@@ -308,6 +401,17 @@ LIMITES_STEAM = (
     ('83c404 c705a84191000c000000 c705b85c940019000000 5ec3', ((9, 64), (19, 55))),
     # CPopulation::Initialise também reinicia o limite de pedestres civis.
     ('c705b45c9400ffffffff c705b85c940019000000 c705bc5c94', ((16, 55),)),
+    # CCarCtrl::PossiblyRemoveVehicle: o teste de carro de vaga passa para antes do teste de visível e desvia para a distância
+    # fixa de 110 m. À vista, quem fica no lugar dele é o modelo distante.
+    ('e8e70a0f00 85c0 7451 80bea404000003 7448 0fb74622', ((0, 0x80), (1, 0xBE), (2, 0xA4), (3, 0x04), (4, 0x00), (5, 0x00), (6, 0x03), (7, 0x74), (8, 0x73), (9, 0xE8), (10, 0xDE), (11, 0x0A), (12, 0x0F), (13, 0x00), (14, 0x85), (15, 0xC0), (16, 0x74), (17, 0x48))),
+    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: alcance sem o fator do zoom (70 / campo de visão), que na mira passaria de 500 m
+    # e encheria as 110 vagas de veículos. O endereço do fator passa a ser o de uma constante 1,0.
+    ('b301 d9053cc5bf00 dc0d181b8a00 d945f0', ((4, 0xB4), (5, 0x1D), (6, 0x8A), (7, 0x00))),
+    # CCarGenerator::CheckForBlockage: usa sempre o raio fixo (je -> jmp).
+    ('837e1400 57 8bd9 7408 8b4e14 d94124', ((7, 0xEB),)),
+    # CFileLoader::LoadCarGenerator (IPL binário): o motor passa "opções & 2" a quem só guarda o bit 0, e o gerador nunca
+    # escapa do limite de 5 carros parados. Com "& 1", quem é prioritário também escapa.
+    ('8ad1 80e202 0fb6d2 dc35', ((4, 1),)),
 )
 
 # Compilação 1.0 US: os mesmos ajustes, com constantes de precisão simples.
@@ -326,8 +430,8 @@ DISTANCIAS_1_0 = (
     ('d9051cf1b600 6a00 d80d', 0x858970, '50 8d44242c 50', 1, 0x859070, '<f', 160.0, 270.0),
     ('d9051cf1b600 d80d', 0x858A28, 'd85c2410 dfe0 f6c441 7472', 1, 0x859F80, '<f', 150.0, 250.0),
     ('d9051cf1b600 d80d', 0x858BB0, 'ded9 dfe0 f6c441 0f84', 1, 0x859F80, '<f', 120.0, 250.0),
-    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: faixa dos carros de vaga.
-    ('b301 d9051cf1b600 d80d', 0x858970, 'd95c241c d9442408', 1, 0x858FD8, '<f', 160.0, 300.0),
+    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: os carros de vaga surgem a 100 m, por cima do modelo parado (carros.py).
+    ('b301 d9051cf1b600 d80d', 0x858970, 'd95c241c d9442408', 1, 0x858628, '<f', 160.0, 100.0),
     # CCarCtrl::PossiblyRemoveVehicle: distância à vista, antes do fator do modelo.
     ('eb10 d9051cf1b600 d80d', 0x858F98, 'd95c2434 d905b4f9b600', 1, 0x858A4C, '<f', 170.0, 350.0),
     # CVisibilityPlugins::SetRenderWareCamera: LOD distante de veículos e LOD/fade de pedestres.
@@ -345,6 +449,15 @@ LIMITES_1_0 = (
     # CCarCtrl::GenerateOneRandomCar: teto por modelo à vista. O valor é um imediato (push 170.0f → push 320.0f)
     # e só um byte muda: 00 00 2A 43 → 00 00 A0 43.
     ('d91c24 6800002a43 e8fcedfeff d80d1cf1b600 d85c2418', ((6, 0xA0),)),
+    # CCarCtrl::PossiblyRemoveVehicle: os carros de vaga somem a 110 m, à vista ou não (70.0f -> 110.0f, um byte).
+    ('e8f75d0e00 85c0 744b 80bea404000003 7442 668b4622', ((0, 0x80), (1, 0xBE), (2, 0xA4), (3, 0x04), (4, 0x00), (5, 0x00), (6, 0x03), (7, 0x74), (8, 0x6E), (9, 0xE8), (10, 0xEE), (11, 0x5D), (12, 0x0E), (13, 0x00), (14, 0x85), (15, 0xC0), (16, 0x74), (17, 0x42))),
+    ('c744243400008c42 0fbf8ea6040000', ((6, 0xDC),)),
+    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: alcance sem o fator do zoom, trocado pelo endereço de uma constante 1,0.
+    ('b301 d9051cf1b600 d80d70898500 d95c241c', ((4, 0x24), (5, 0x86), (6, 0x85), (7, 0x00))),
+    # CCarGenerator::CheckForBlockage: raio de busca fixo (je -> jmp e 2.0f -> -1.0f), para aceitar vagas vizinhas ocupadas.
+    ('85c0 57 8be9 740b 8bc8 8b5124 89542410 eb08 c744241000000040', ((5, 0xEB), (24, 0x80), (25, 0xBF))),
+    # CFileLoader::LoadCarGenerator (IPL binário): idem, "opções & 2" -> "& 1" para escapar do limite de 5 carros parados.
+    ('81e202ffffff 52 8b54240c 52 33d2 668b502c', ((2, 1),)),
 )
 POPULACAO = ((DISTANCIAS_STEAM, LIMITES_STEAM), (DISTANCIAS_1_0, LIMITES_1_0))
 
@@ -406,7 +519,7 @@ def aplica_populacao(x, codigo, inicio, dados, rdata, distancias, limites_pop):
             alterado[pos + offset] = limite
     return bytes(alterado)
 
-def executavel():
+def executavel(streaming):
     """Devolve o executável pronto e indica se recebeu o remendo de população."""
     x = open(f'{SA}/{exe(SA)}', 'rb').read(); a = b'GTA San Andreas User Files'
     if a not in x: raise Erro('Este executável do GTA não é compatível (pasta de usuário não encontrada).')
@@ -421,6 +534,11 @@ def executavel():
         x = bytes(b)
     else:
         print('  aviso: correção do mouse não aplicada (executável diferente do testado)')
+    # Memória: depois de ler o stream.ini, o CStreaming::Init2 volta o limite para 50 MB (e os veículos para 22). Com o mapa residente,
+    # que passa disso, o motor descarta cada modelo de carro assim que ele chega.
+    m = list(re.finditer(rb'\xc7\x05....(\x00\x00\x20\x03)\xc7\x05....\x16\x00\x00\x00', x, re.S))
+    if len(m) == 1: x = x[:m[0].start(1)] + P('<I', MEMORIA[streaming] * 1024) + x[m[0].end(1):]
+    else: print('  aviso: limite de memória do streaming não ajustado (executável diferente do testado)')
     try:
         populacao = remenda_populacao(x)
     except struct.error:
@@ -490,10 +608,10 @@ def main():
     print('Conferindo a versão do jogo...')
     try:
         s, g = script(a.passeio, streaming), textos()
-        e, remendada = executavel()
-        stream, ciclo = configuracao_populacao(streaming, remendada, so); txd = None if so else texturas()
-    except (AssertionError, ValueError, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
-    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(txd); xinput()
+        e, remendada = executavel(streaming)
+        stream, ciclo = configuracao_populacao(streaming, remendada, so); feitos = None if so else {'bsbgta.txd': texturas(), **carros_parados()}
+    except (AssertionError, ValueError, IndexError, StopIteration, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
+    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(feitos); xinput()
     grava('data/script/main.scm', s); grava(exe(SA), e)
     wr('stream.ini', stream); wr('data/popcycle.dat', ciclo)
     for l, b in g.items(): grava(f'text/{l}.gxt', b)

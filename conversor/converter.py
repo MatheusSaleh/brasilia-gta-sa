@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw, embasamento, relevo, arvores, area, materiais
+import rw, embasamento, relevo, arvores, area, materiais, carros
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -20,6 +20,7 @@ talpha = {i: im.getextrema()[3][0] < 250 for i, im in imgs.items()}
 relevo.aplicar(sc, chunks, arr)  # degraus dos viadutos e ladeira leste
 embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
 arv = arvores.coletar(sc, arr)  # saem da malha: viram árvores do jogo e ipês próprios
+vagas = carros.coletar(sc, arr)  # saem da malha e da colisão: viram carros do jogo
 modelo = area.Area()  # área com materiais, fachadas e luz no padrão do GTA (issue 8)
 W = [[] for _ in range(9)]; boxes = []; cols = []; obox = []; skipped = collections.Counter(); oid = 0
 for m in sc['meshes']:
@@ -83,9 +84,6 @@ for m in sc['meshes']:
         big = size[inst] > 64; ce = np.where(big[:, None], t.mean(1), mid[inst])
         dec = (abs(mt['offset']) > 0)
         distante = size[inst] > 5
-        if '/carros-parados/' in m['path']:
-            # A malha tem quatro caixas: carroceria e cabine primeiro, eixos por último.
-            distante = np.tile(a // 3 + np.arange(nt) < 24, cnt)
         fica = modelo.guarda(m, mt['name'], t, uu, flip(base[:, T].reshape(-1, 3, 3), fl), distante, cnt)
         if not fica.all():
             t, uu, dc, nc, ce, distante = (x[fica] for x in (t, uu, dc, nc, ce, distante))
@@ -221,7 +219,6 @@ for c in cells:
 veg = arvores.gerar(arv, SA, cp, co, bx, np.array(obox), CELL, free, objetos, area.OBJETOS); files += veg['files']; objs += veg['objs']
 for (a, b), v in veg['regcol'].items(): colf.setdefault(f'bsb_{a:02d}{b:02d}.col', []).extend(v)
 files += [(n, b''.join(v)) for n, v in colf.items()]
-# garagens e vagas viram geradores de carros
 def top_z(x, y, zmax=1e9):
     a, b, c3 = cp[:, 0], cp[:, 1], cp[:, 2]; n = np.nonzero((cp[..., 0].min(1) <= x) & (cp[..., 0].max(1) >= x) & (cp[..., 1].min(1) <= y) & (cp[..., 1].max(1) >= y))[0]; best = -99
     for i in n:
@@ -232,9 +229,11 @@ def top_z(x, y, zmax=1e9):
             z = a[i][2] + u * (b[i] - a[i])[2] + v * (c3[i] - a[i])[2]
             if z <= zmax: best = max(best, z)
     return best
-cars = []
-for i, f in enumerate(sc['fleet'] or []): p = f['position']; cars.append((-p['z'], -p['x'], p['y'] + .5, (f['yaw'] + np.pi / 2) % 6.2832, [409, 420, 560, 426, 551, 411][i % 6]))
-for s in ((560, 141), (560, -141), (300, 141), (0, -141), (-300, 141)): cars.append((s[0], s[1], top_z(*s, 60) + .6, -np.pi / 2 if s[1] < 0 else np.pi / 2, 560))
+# estacionamentos, garagem da frota e os cinco carros do Eixo Monumental viram geradores de carros
+frota = [(carros.FROTA[i % 6], -f['position']['z'], -f['position']['x'], f['position']['y'], (f['yaw'] + np.pi / 2) % 6.2832) for i, f in enumerate(sc['fleet'] or [])]
+frota += [(560, x, y, top_z(x, y, 60), np.pi / 2 * (1 if y > 0 else -1)) for x, y in ((560, 141), (560, -141), (300, 141), (0, -141), (-300, 141))]
+piso = np.isin(cs, (1, 4, 16)); vagas = carros.desimpedidas(vagas, cp[~piso], np.concatenate([bx, veg['troncos']]), np.array([((b[0] + b[3]) / 2, (b[1] + b[4]) / 2) for b in veg['troncos']] + [q[1:3] for q in objetos]))
+par = carros.gerar(carros.ocupar(vagas, frota), embasamento.chao(cp[piso]), free); files += par['files']; objs += par['objs']
 os.makedirs(OUT + 'maps', exist_ok=True)
 for f in os.listdir(OUT + 'maps'): os.remove(OUT + 'maps/' + f)
 open(OUT + 'maps/brasilia.ide', 'w').write('objs\n' + '\n'.join(objs) + '\nend\ntxdp\n' + '\n'.join(txdp) + '\nend\n')
@@ -243,15 +242,15 @@ for a in range(0, len(insts), 1200):
     part = insts[a:a + 1200]; hd = []; ld = []
     for mid, nm, o, l in part: hd.append((mid, nm, o, len(part) + len(ld) if l else -1)); ld += [(*l, o, -1)] if l else []
     txt = 'inst\n' + '\n'.join(f'{i}, {n}, 0, {o[0]:.3f}, {o[1]:.3f}, {o[2]:.3f}, 0, 0, 0, 1, {l}' for i, n, o, l in hd + ld) + '\nend\n'
-    if a == 0: txt += 'cars\n' + '\n'.join(f'{x:.3f}, {y:.3f}, {z:.3f}, {h:.4f}, {i}, -1, -1, 1, 0, 0, 0, 10000' for x, y, z, h, i in cars) + '\nend\n'
     open(OUT + f'maps/brasilia{nipl}.ipl', 'w').write(txt); nipl += 1
 for i, t in enumerate(veg['pais']): open(OUT + f'maps/bsbarv{i}.ipl', 'w').write(t)
+open(OUT + 'maps/bsbcar0.ipl', 'w').write(par['texto']); open(OUT + 'vagas.json', 'w').write(par['vagas'])
 import radar, rotas
 p, s, o = (np.concatenate(a) for a in zip(*col_artefato))
 np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=np.concatenate([bx, veg['troncos']]), o=o, ob=np.r_[on[len(co):], np.full(len(veg['troncos']), len(nomes))], nomes=np.r_[nomes, ['cidade/arvores']])
 im = radar.draw(); im.save(R + '/build/mapa.png'); files += radar.tiles(im) + rotas.gerar()
 rw.write_img(OUT + 'brasilia.img', files)
-spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA, objetos=len(objetos),
+spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA, objetos=len(objetos), carros=par['n'],
             texturas=sorted({materiais.GTA[n][:2] for n in materiais.GTA if BASE + materiais.NOMES.index(n) in use}))
 json.dump(info, open(OUT + 'info.json', 'w'), indent=1)
 print(info | {'drop': len(drop)}, dict(st), dict(mx), f'img {os.path.getsize(OUT+"brasilia.img")/1e6:.0f} MB; {time.time()-t0:.0f}s'); print('maiores', sorted(((len(b) // 1024, n) for n, b in files), reverse=True)[:5])

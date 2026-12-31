@@ -70,7 +70,7 @@ Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária 
 
 ## Estado atual (versão 0.2.0)
 
-**Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados ainda são caixas (issue 7).
+**Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados são do jogo e dá para levá-los; ao longe, um modelo parado montado na instalação ocupa o lugar deles ([carros.py](conversor/carros.py)).
 
 **Defeitos medidos:** nenhum em aberto no `diagnostico.py`. A pista sul do Eixo ainda tem 31% de inclinação em x≈975, a oeste da praça. Os quatro viadutos do Eixão passaram no teste automatizado da Steam nos dois sentidos.
 

@@ -97,7 +97,7 @@ def vertices(sa, nomes):
 
 def folga(arv, cp, co, bx, obox, alcance=14):
     """Distância de cada tronco ao obstáculo mais próximo (prédio, muro, viaduto) com mais de 3 m de altura."""
-    N = 6000; topo = np.full((N, N), -99., 'f4'); fora = re.compile(r'^cidade/(chao|limites|postes|placas|mastros|vida)|bandeira|carros-parados')
+    N = 6000; topo = np.full((N, N), -99., 'f4'); fora = re.compile(r'^cidade/(chao|limites|postes|placas|mastros|vida)|bandeira')
     nomes = np.unique(np.r_[co, obox]); ruim = [n for n in nomes if fora.search(n)]
     t = cp[~np.isin(co, ruim)]; b = bx[~np.isin(obox, ruim)]
     lado = np.linalg.norm(t - np.roll(t, 1, 1), axis=2).max(1)

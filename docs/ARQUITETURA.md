@@ -8,7 +8,7 @@
 - `geo_N.bin`: posições, normais, UV, cores, índices, matrizes das instâncias e cor por instância, nessa ordem, a partir de `off`.
 - `tex_N.png`: texturas.
 
-`path` identifica o objeto. Os principais: `cidade/cidade-densa/...` (quadras, comércio, carros parados), `cidade/arvores/...`, `cidade/postes`, `cidade/ministerios`, `cidade/congresso`.
+`path` identifica o objeto. Os principais: `cidade/cidade-densa/...` (quadras, comércio e as caixas das vagas, que o conversor retira), `cidade/arvores/...`, `cidade/postes`, `cidade/ministerios`, `cidade/congresso`.
 
 ## 2. Conversor (`conversor/converter.py`)
 
@@ -19,7 +19,7 @@ Leva cerca de 7 min, a maior parte na luz, e segue estas etapas:
 3. Divide triângulos com aresta maior que 90 m.
 4. Reparte tudo em **células de 128 m**. Cada célula vira:
    - `bsbXXYY`: modelo próximo (HD), com distância de desenho de 299 m e com a colisão;
-   - `lodXXYY`: modelo distante, visível até 1500 m, com objetos maiores que 5 m e as carrocerias e cabines dos carros estáticos;
+   - `lodXXYY`: modelo distante, visível até 1500 m, com objetos maiores que 5 m;
    - `bsdXXYY`: relevo fino das fachadas, visível até 160 m;
    - `bsaXXYY`: partes transparentes;
    - `lovXXYY`: árvores vistas de longe (veja "Árvores", abaixo).
@@ -58,6 +58,16 @@ Ele também refaz a descida no leste do Eixo Monumental, entre o fim da praça (
 - **De longe:** `lovXXYY` desenha cada árvore da célula em dois planos cruzados, com textura desenhada pelo conversor, até 1500 m. Ele é o LOD de `bsvXXYY`, um modelo vazio visível até `TROCA` (150 m): enquanto o vazio está na tela, o motor esconde os planos.
 - **Colisão:** é a dos próprios modelos (`vegepart.col`, do jogo). Os ipês têm uma caixa no tronco. Em `colisao.npz`, os troncos entram como caixas `cidade/arvores`, só para o registrador de batidas.
 
+### Carros parados (`carros.py`)
+
+O Supremo Motorista enche os estacionamentos de caixas. `coletar` as tira da malha e da colisão e guarda posição, rumo e cor de cada vaga.
+
+- **Que vagas têm carro:** `desimpedidas` descarta as que têm tronco, banca, ponto de ônibus ou parede em cima. `ocupar` sorteia o resto, com semente fixa: `OCUPACAO` é a fração sorteada, e `TETO` limita a 38 os carros a menos de 110 m de qualquer ponto. Por causa do teto, os pátios densos ficam mais vazios que a fração.
+- **Que carro:** `QUADRA` e `MINISTERIO` dão o peso de cada modelo. A cor sai da caixa original, trocada pela mais próxima do jogo.
+- **De perto:** geradores de carros em IPLs binários, um por região (`bsbcar0_streamN.ipl`), com até 100 carros cada. São carros comuns do jogo: dá para entrar e sair dirigindo.
+- **De longe:** um modelo `locNNNN` por grupo de vagas, visível até 600 m. Sai vazio do conversor. O instalador o monta com os veículos do GTA do jogador, a partir de `vagas.json`, que só cita números de modelo.
+- **Troca:** `bsbvag`, um modelo vazio, tem o `loc` como LOD e o esconde quando o jogador chega perto. As distâncias e os remendos do executável estão em [GTA-MOTOR.md](GTA-MOTOR.md).
+
 ### Embasamento (`embasamento.py`)
 
 O Supremo Motorista sobe cada prédio reto pela altura de um ponto só, então em ladeira um lado ficava no ar. Antes do laço de malhas, o conversor mede o terreno ao longo da base e acrescenta malhas `cidade/embasamento/...`, que ganham colisão, luz e modelo distante como as outras:
@@ -94,9 +104,9 @@ Lê `roads` e gera nós de carro e de pedestre em 64 arquivos. A altura vem da s
 1. Acha o GTA e confere, **em memória**, se script, textos e executável são compatíveis. Só depois grava algo.
 2. Copia o jogo. A pasta fica marcada com `brasilia-mod.json`, o que permite reinstalar por cima.
 3. Tira de `gta.dat` e dos IMG os modelos, colisões, posições e rotas das regiões de San Andreas. Os arquivos `generic`, `interior` e `leveldes` ficam: vegetação e objetos do jogo continuam disponíveis.
-4. Aplica mapa, água, céu e horizonte (`timecyc`) e memória de streaming (`stream.ini`). Monta o `bsbgta.txd` com texturas do `gta3.img` do jogador, cria os mipmaps que faltam e o põe no fim do `brasilia.img` da cópia. Se faltar alguma textura, para antes de gravar. O céu dos climas de sol (`CEU`) é o mesmo em todas as regiões do mapa.
+4. Aplica mapa, água, céu e horizonte (`timecyc`) e memória de streaming (`stream.ini`). Monta o `bsbgta.txd` com texturas do `gta3.img` do jogador, cria os mipmaps que faltam e o põe no fim do `brasilia.img` da cópia. Faz o mesmo com os carros parados: lê a versão de longe (`chassis_vlo`) de cada veículo e junta os de um grupo de vagas num só modelo, já pintado e iluminado. Se faltar alguma textura ou veículo, para antes de gravar. O céu dos climas de sol (`CEU`) é o mesmo em todas as regiões do mapa.
 5. Troca o começo do `main.scm`: CJ vestido na Esplanada, sem missões, cidades liberadas. No modo residente, pede os modelos do `brasilia.ide` em lotes de 64 ainda na tela preta. O script continua ativo durante a partida e mantém os modelos pedidos.
-6. Remenda o executável da cópia para usar pasta de usuário própria, corrigir o mouse e ampliar as distâncias de população. Quando o conjunto de assinaturas de população confere, também ajusta `popcycle.dat` e o número de modelos de veículos em `stream.ini`.
+6. Remenda o executável da cópia para usar pasta de usuário própria, corrigir o mouse, fazer valer a memória de streaming, ampliar as distâncias de população e ajustar os carros de vaga. Quando o conjunto de assinaturas de população confere, também ajusta `popcycle.dat` e o número de modelos de veículos em `stream.ini`.
 
 ## 4. Pacote (`conversor/pacote.py`)
 

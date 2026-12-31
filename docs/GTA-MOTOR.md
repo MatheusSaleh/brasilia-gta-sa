@@ -6,25 +6,26 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 
 | Recurso | Limite | Uso do mod |
 |---|---|---|
-| Modelos simples (atomics) | 14.000 | 9.734, com os do jogo |
-| Prédios (`CBuildingPool`) | 13.000 | 6.545 fixos e até 10.632 com as árvores e os objetos: 2 × o que cabe perto do jogador, ou o maior IPL de texto ao abrir |
-| IPLs binários | 256 | 149, um por região de árvores |
-| Arquivos COL | 255 | 134 |
-| TXD | 5.000 | 1.939 |
-| Instâncias por IPL de texto | 4.096 | 1.200 por arquivo |
-| Geradores de carros | 500 | menos de 20 |
-| Veículos / pedestres vivos | 110 / 140 | jogo |
+| Modelos simples (atomics) | 14.000 | 11.164, com os do jogo |
+| Prédios (`CBuildingPool`) | 13.000 | 7.974 fixos e até 12.061 com as árvores, os objetos e os carros parados: 2 × o que cabe perto do jogador, ou o maior IPL de texto ao abrir |
+| IPLs binários | 256 | 230: 149 regiões de árvores e 81 de carros parados |
+| Arquivos COL | 255 | 135 |
+| TXD | 5.000 | 1.940 |
+| Instâncias por IPL de texto | 4.096 | até 1.437 por arquivo |
+| Geradores de carros | 500 | até 465 carregados ao mesmo tempo, de 5.429 |
+| Veículos vivos | 110 | até 38 parados e 64 do trânsito |
+| Pedestres vivos | 140 | jogo |
 | Objetos / dummies | 350 / 2.500 | jogo |
 
-`brasilia.img` tem cerca de 570 MiB, dos quais 283 são modelos próximos, 133 são o relevo fino das fachadas (`bsd`), 97 são modelos distantes, 4 são árvores à distância, 39 são texturas e 10 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
+`brasilia.img` tem cerca de 509 MiB depois de instalado, dos quais 222 são modelos próximos, 133 são o relevo fino das fachadas (`bsd`), 65 são modelos distantes, 30 são carros parados à distância (`loc`, montados na instalação), 4 são árvores à distância, 41 são texturas e 10 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
 
 ## Distâncias
 
 - Modelos comuns somem perto de 300 m (`MAX_LOD_DISTANCE`). Além disso, o objeto é tratado como LOD.
 - No executável original, pedestres nascem **à vista** entre 42,5 e 50,5 m do jogador, e fora da vista entre 15 e 25 m. O multiplicador de velocidade vai até 1,5 com o carro rápido (`CPopulation::PedCreationDistMultiplier`, `0x6116C0` na 1.0).
-- Carros de vaga (`cars` do IPL) aparecem a cerca de 160 m.
+- Carros de vaga (`cars` do IPL) aparecem a cerca de 160 m no jogo original e a 100 m em Brasília. Veja "Carros parados", abaixo.
 - `TheCamera.m_fGenerationDistMultiplier` multiplica as distâncias de pedestres, carros de vaga e o nível de detalhe dos veículos.
-- O IDE de Brasília usa 299 m para os modelos próximos. A distância é medida a partir da origem da célula, por isso o modelo distante inclui os carros estáticos.
+- O IDE de Brasília usa 299 m para os modelos próximos. A distância é medida a partir da origem da célula.
 
 ### Trânsito e pedestres na Steam
 
@@ -34,7 +35,7 @@ Endereços virtuais da compilação de 5.971.456 bytes, com base de imagem `0x40
 |---|---|---|
 | `CCarCtrl::GenerateOneRandomCar` (`0x431FB0`, equivalente a `0x430050` na 1.0) | `GenerateCarCreationCoors2` (`0x425A60`) recebe raio de 160 m. À vista, o gerador verifica um teto por modelo de pelo menos 170 m e mínimos de 150 m do centro do jogador e 120 m da câmera. | Raio de 270 m, teto por modelo de pelo menos 320 m e mínimos de 250 m do jogador e da câmera. |
 | `CCarCtrl::PossiblyRemoveVehicle` (`0x426990`) | 170 m à vista, com fator por modelo. Veículos fora da tela podem sair antes. | 350 m à vista, com o mesmo fator por modelo. |
-| Geradores de vaga (`0x6F4334`) | Janela de 20 m antes do limite de 160 m, multiplicado pela câmera. | Janela de 20 m antes do limite de 300 m. |
+| Geradores de vaga (`0x6F4334`) | Janela de 20 m antes do limite de 160 m, multiplicado pela câmera. | Janela de 20 m antes do limite de 100 m, sem o multiplicador. |
 | Geração contínua de pedestres (instruções a partir de `0x6346AF`) | 42,5–50,5 m à vista. A Steam lê os valores em precisão dupla. | 120–140 m à vista, incluindo o recálculo para policiais em `0x632500`. |
 | Remoção de pedestres (comparações a partir de `0x62FB93`) | 54,5 m para comuns e 65 m para os marcados para permanecer mais longe. | 250 e 270 m. |
 | `CVisibilityPlugins::SetRenderWareCamera` (`0x766FE0`) | O LOD distante dos veículos usa 150 m. LOD e fade dos pedestres usam 60 e 70 m. | 350 m para veículos e 225/250 m para pedestres. |
@@ -63,9 +64,34 @@ Os valores são os mesmos da Steam. Mudam os endereços e a precisão das consta
 - O executável "Hoodlum" de 14.383.616 bytes tem duas seções `.text`. O código do jogo está na primeira.
 - Medido com CLEO, Mod Loader, SilentPatch, Open Limit Adjuster e MixSets, em 40 s de Eixo Monumental e Eixão: o carro mais próximo a surgir à vista passou de 147 para 241 m, e o pedestre, de 44 para 169 m. O MixSets pode sobrescrever parte destes valores se as opções `VehLimit`, `VehDespawnOnScr`, `VehDrawDist` ou `PedLimit` forem ativadas.
 
+### Carros parados
+
+Só cabem 110 veículos vivos, então os carros das vagas são de verdade apenas perto do jogador. Mais longe, um modelo parado (`locNNNN`, até 600 m) ocupa o lugar de cada grupo de vagas.
+
+| Distância | O que se vê |
+|---|---|
+| até 44 m do grupo | só carros de verdade: o modelo vazio `bsbvag` está na tela e, por ser o LOD dele, o motor esconde o parado |
+| 44 a 100 m | os dois juntos; o parado é 3% menor e fica por dentro |
+| acima de 110 m | só o parado: o motor já removeu o carro de verdade |
+
+A opção "distância de visão" multiplica os 44 m por até 1,8. Com o raio do grupo (20 m), a troca ainda acontece antes dos 100 m.
+
+O instalador remenda estes trechos nos dois executáveis:
+
+| Trecho | Original | Brasília |
+|---|---|---|
+| `CFileLoader::LoadCarGenerator`, IPL binário | passa `opções & 2` a quem só guarda o bit 0. Por esse defeito, nenhum gerador escapa do limite de 5 carros parados de dia e 10 de noite | `opções & 1` |
+| `CCarGenerator::CheckIfWithinRangeOfAnyPlayers` | alcance de 160 m × zoom da câmera | 100 m fixos |
+| `CCarCtrl::PossiblyRemoveVehicle` | carro de vaga à vista dura tanto quanto os do trânsito | sai a 110 m, à vista ou não |
+| `CCarGenerator::CheckForBlockage` | raio do tamanho do carro: a vaga vizinha ocupada impede o carro de nascer | raio negativo, que só recusa sobreposição |
+| `CStreaming::Init2` | volta o limite de memória para 50 MB depois de ler o `stream.ini` | 512 ou 200 MiB, conforme o modo |
+
+**Zoom:** a distância dos modelos é multiplicada por 70 / campo de visão. Na mira do rifle ou na câmera fotográfica, o modelo parado some além dos 100 m e as vagas distantes parecem vazias enquanto durar o zoom.
+
 ## Streaming de Brasília
 
-- No modo residente, `memory` e `devkit_memory` valem 524.288 KiB. Antes do fade de entrada, o script usa `REQUEST_MODEL` e `LOAD_ALL_MODELS_NOW` para os DFFs de Brasília, menos os de relevo (`bsd*`), que carregam por distância nos dois modos. O streaming resolve os TXDs usados por esses modelos.
+- O `memory` do `stream.ini` sozinho não vale durante o jogo, porque `CStreaming::Init2` o desfaz. O executável da cópia leva o mesmo valor. Sem isso, com o mapa residente acima de 50 MB, cada modelo de carro era descartado ao chegar.
+- No modo residente, `memory` e `devkit_memory` valem 524.288 KiB. Antes do fade de entrada, o script usa `REQUEST_MODEL` e `LOAD_ALL_MODELS_NOW` para os DFFs de Brasília, menos os de relevo (`bsd*`) e os carros parados (`loc*`), que carregam por distância nos dois modos. O streaming resolve os TXDs usados por esses modelos.
 - `REQUEST_MODEL` marca o modelo como `MISSION_REQUIRED`. Esses modelos ficam fora da lista de descarte consultada por `DeleteRwObjectsBehindCamera`. O limite de 12.000 em `ms_rwObjectInstances` conta instâncias RenderWare, enquanto a pré-carga lê os recursos dos modelos.
 - Os COLs seguem o fluxo regional. `CColStore::LoadCollision` remove explicitamente os arquivos fora da área necessária, mesmo com folga de memória e com o DFF correspondente residente.
 
@@ -73,7 +99,7 @@ Os valores são os mesmos da Steam. Mudam os endereços e a precisão das consta
 
 - **DFF/TXD:** RenderWare `0x1803FFFF`. Cores da noite na extensão `0x253F2F9`. Texturas DXT1/DXT5.
 - **COL3:** os deslocamentos contam a partir do byte 4 do bloco. Acima de 80 faces, exige grupos de faces. Coordenadas em 1/128 m.
-- **IPL binário (`bnry`):** cabeçalho de 0x4C bytes, com o número de instâncias no byte 4 e o início delas no 0x1C, e 40 bytes por instância: posição, quatérnio, id, interior/flags e LOD. O nome precisa ser `<IPL de texto>_streamN.ipl`. O limite é de 256 IPLs, porque o índice cabe em um byte.
+- **IPL binário (`bnry`):** cabeçalho de 0x4C bytes, com o número de instâncias no byte 4, o de geradores de carros no 0x14, o início das instâncias no 0x1C e o dos geradores no 0x3C, e 40 bytes por instância: posição, quatérnio, id, interior/flags e LOD, que é a linha do modelo distante no IPL de texto. Cada gerador tem 48 bytes: posição, rumo em radianos, modelo, duas cores, opções, alarme, porta trancada e atrasos. O nome precisa ser `<IPL de texto>_streamN.ipl`. O limite é de 256 IPLs, porque o índice cabe em um byte.
 - **IMG:** `VER2`, com setores de 2.048 bytes.
 - **nodesN.dat:** 64 áreas de 750 m. Cada trecho aponta para o nó de endereço menor.
 - **main.scm:** o código principal começa no byte 55.976. O arquivo é da Rockstar: só o alteramos na máquina do jogador.
