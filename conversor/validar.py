@@ -18,7 +18,8 @@ tex = {}
 for n in B[1]:
     if n.endswith('.txd'):
         b = get(B, n); tex[n[:-4]] = {d[8:40].split(b'\0')[0].decode() for p, d in walk(b, 0, len(b)) if p == (0x16, 0x15, 1)}
-atom = 0; objs = {}; vista = {}; par = {}; ids = collections.Counter()
+if len(tex.get('bsbgta', ())) < 10: err.append(('bsbgta.txd', 'texturas do jogo não montadas'))
+ARV = set(range(600, 1000)); atom = 0; objs = {}; vista = {}; par = {}; ids = collections.Counter()
 for l in open(D + '/data/gta.dat', encoding='latin1').read().splitlines() + ['IDE data/default.ide', 'IDE data/vehicles.ide', 'IDE data/peds.ide']:
     if not l.startswith('IDE '): continue
     s = None
@@ -34,7 +35,8 @@ for l in open(D + '/data/gta.dat', encoding='latin1').read().splitlines() + ['ID
             if 'brasilia' in l and s == 'txdp': par[c[0]] = c[1]
 err += [f'id repetido {k}' for k, v in ids.items() if v > 1][:5]
 for i, c in objs.items():
-    b = get(B, c[1] + '.dff'); have = tex.get(c[2], set()) | tex.get(par.get(c[2], ''), set())
+    b = get(B, c[1] + '.dff'); have = set(); q = c[2]
+    while q: have |= tex.get(q, set()); q = par.get(q)  # o motor sobe pela cadeia de TXDs pais
     for p, d in walk(b, 0, len(b)):
         if p[-2:] == (6, 2) and d.strip(b'\0') and d.split(b'\0')[0].decode() not in have: err.append((c[1], 'sem textura', d))
         if p[-2:] == (0xF, 1):
@@ -82,14 +84,14 @@ for n in B[1]:
         if not ok or pai not in fixos or len(n) > 21: err.append((n, 'IPL binário')); continue  # o nome, sem .ipl, cabe em 17 letras
         I_ = [U('<7f3i', b, 76 + 40 * k) for k in range(q)]
         for v in I_:
-            if not 150 < vista.get(v[7], 0) < 300 or v[9] != -1 or abs(sum(k * k for k in v[3:7]) - 1) > 1e-3 or max(map(abs, v[:2])) > 3000: err.append((n, 'árvore', v)); break
+            if not (150 if v[7] in ARV else 20) < vista.get(v[7], 0) < 301 or v[9] != -1 or abs(sum(k * k for k in v[3:7]) - 1) > 1e-3 or max(map(abs, v[:2])) > 3000: err.append((n, 'árvore', v)); break
         reg.append((pai, q, min(v[0] for v in I_) - 350, min(v[1] for v in I_) - 350, max(v[0] for v in I_) + 350, max(v[1] for v in I_) + 350))
 arv = sum(r[1] for r in reg); junto = lambda x, y: sum(q for _, q, a, b, c, d in reg if a <= x <= c and b <= y <= d)
 perto = max((junto(x, y) for x in range(-3000, 3001, 50) for y in range(-3000, 3001, 50)), default=0)
 abre = max(sum(r[1] for r in reg if r[0] == p) for p in fixos)  # ao abrir, os binários de cada IPL de texto entram juntos
 pico = inst + max(2 * perto, abre)  # 2 regiões: a do jogador e a de destino num teletransporte
 if pico >= 12000: err.append(('prédios demais', pico))
-if not 7500 < arv < 10000: err.append(('número de árvores', arv))
+if not 7500 < arv < 12000: err.append(('número de árvores e objetos', arv))  # o limite de verdade é o pico de prédios, acima
 if len(reg) > 254: err.append(('IPLs binários demais', len(reg)))
 nc = sum(n.endswith('.col') for i in (B, G, I) for n in i[1]); nt = sum(n.endswith('.txd') for i in (B, G, I) for n in i[1])
-print(f'atômicos {atom}/14000, prédios fixos {inst}, com árvores até {pico}/13000 (perto do jogador {inst + perto}), IPL binário {len(reg)}/254 com {arv} árvores, COL {nc}/255, TXD {nt}/5000, modelos Brasília {len(objs)}'); print('ERROS', len(err), err[:8]); sys.exit(bool(err))
+print(f'atômicos {atom}/14000, prédios fixos {inst}, com árvores até {pico}/13000 (perto do jogador {inst + perto}), IPL binário {len(reg)}/254 com {arv} árvores e objetos, COL {nc}/255, TXD {nt}/5000, modelos Brasília {len(objs)}'); print('ERROS', len(err), err[:8]); sys.exit(bool(err))

@@ -18,8 +18,14 @@ async function main() {
     }
     return texs.get(t.image);
   };
-  const matId = (m) => {
-    if (!mats.has(m)) mats.set(m, { id: mats.size, name: m.name, color: m.color ? m.color.toArray() : [1, 1, 1], tex: texId(m.map), wrap: m.map ? [m.map.wrapS, m.map.wrapT] : null, flipY: m.map ? m.map.flipY : true,
+  // Nome estável: o da tabela de origem (vite.config.mjs) ou, para os avulsos, a malha onde o material aparece primeiro e a cor.
+  const nomes = new Map();
+  const nome = (m, path) => {
+    const n = m.name || `${path.at(-1) ?? 'cidade'}#${m.color ? m.color.getHexString() : ''}${m.map ? '+tex' : ''}`, k = nomes.get(n) ?? 0;
+    nomes.set(n, k + 1); return k ? `${n}~${k + 1}` : n;
+  };
+  const matId = (m, path) => {
+    if (!mats.has(m)) mats.set(m, { id: mats.size, name: nome(m, path), color: m.color ? m.color.toArray() : [1, 1, 1], tex: texId(m.map), wrap: m.map ? [m.map.wrapS, m.map.wrapT] : null, flipY: m.map ? m.map.flipY : true,
       opacity: m.transparent ? m.opacity : 1, transparent: m.transparent, alphaTest: m.alphaTest, double: m.side === THREE.DoubleSide, back: m.side === THREE.BackSide, offset: m.polygonOffset ? m.polygonOffsetFactor : 0,
       vc: m.vertexColors, flat: m.flatShading, night: m.userData.nightGlow || 0, lamp: m.userData.lampGlow || 0, emissive: m.emissive ? m.emissive.toArray() : [0, 0, 0], ei: m.emissiveIntensity || 0 });
     return mats.get(m).id;
@@ -51,7 +57,7 @@ async function main() {
     }
     let vis = true; for (let p = o; p; p = p.parent) vis &&= p.visible;
     const u = o.userData, path = []; for (let p = o; p; p = p.parent) if (p.name) path.unshift(p.name);
-    const e = { path: path.join('/'), type: g.type, params: g.type === 'BoxGeometry' ? g.parameters : null, n, ni: idx.length, count, groups, mats: ms.map(matId), uvT, vis,
+    const e = { path: path.join('/'), type: g.type, params: g.type === 'BoxGeometry' ? g.parameters : null, n, ni: idx.length, count, groups, mats: ms.map((m) => matId(m, path)), uvT, vis,
       noCol: !!u.noCollision, collider: u.collider, poleRadius: u.poleRadius, surface: u.surface, cull: u.cullDistance, breakKind: u.breakKind, hideOnMap: !!u.hideOnMap, chunk: nChunk, off: size, U: !!U, C: !!C, IC: !!IC };
     for (const a of [P, N, U, C, idx, M, IC]) if (a) { chunk.push(a); size += a.byteLength; }
     meshes.push(e); tris += (idx.length / 3) * count;

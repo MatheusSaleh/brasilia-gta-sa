@@ -37,11 +37,15 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 | `conversor/converter.py` | transforma a geometria em modelos, texturas, colisão e posições do GTA, em `build/mod` |
 | `conversor/embasamento.py` | apoia os prédios em ladeira: embasamento de concreto e pilares até o chão |
 | `conversor/arvores.py` | troca as árvores da cidade pelas do jogo, faz os ipês e o desenho das árvores à distância |
+| `conversor/materiais.py` | diz que textura, escala e cor cada material recebe, e onde o estilo novo vale (`AREAS`) |
+| `conversor/fachadas.py` | refaz ministérios, blocos, portarias e comércio com relevo, e veste qualquer outra parede (torres, hotéis, casas, escolas) |
+| `conversor/luz.py` | sombra de contato, sombra das copas e lâmpadas, por vértice |
+| `conversor/area.py` | aplica os três acima, e põe meio-fio, remendos, a serra do limite do mapa e objetos do jogo |
 | `conversor/relevo.py` | alinha as peças dos viadutos do Eixão e suaviza a ladeira no leste do Eixo Monumental |
 | `conversor/rw.py` | grava os formatos DFF, TXD, COL3 e IMG |
 | `conversor/rotas.py` | ruas do trânsito e calçadas dos pedestres |
 | `conversor/radar.py` | mapa do radar |
-| `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, horizonte e início do jogo |
+| `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, céu e início do jogo e monta o TXD com texturas do próprio jogo |
 | `conversor/validar.py` | confere a cópia instalada e os limites do motor |
 | `conversor/diagnostico.py` | mede postes fora do lugar, objetos flutuando, degraus, ladeiras bruscas e faces de colisão sem área |
 | `conversor/batidas.py` | dirige sozinho, ou acompanha quem dirige, e anota as batidas sem causa visível |

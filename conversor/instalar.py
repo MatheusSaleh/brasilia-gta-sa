@@ -38,7 +38,82 @@ def modo_instalado(pasta):
     except (FileNotFoundError, ValueError):
         return 'normal'  # instalações anteriores à pré-carga e cópias ainda sem marca
 
-def mapa():
+def _bloco(c0, c1):
+    """As quatro cores de um bloco DXT."""
+    e = lambda c: ((c >> 11) * 255 // 31, (c >> 5 & 63) * 255 // 63, (c & 31) * 255 // 31); a, b = e(c0), e(c1)
+    return (a, b, *(tuple((p * x + q * y) // d for x, y in zip(a, b)) for p, q, d in (((2, 1, 3), (1, 2, 3)) if c0 > c1 else ((1, 1, 2), (0, 0, 1)))))
+def abre_dxt(d, w, h, dxt3):
+    """Pontos (r, g, b, a) de uma imagem DXT1 ou DXT3, em linhas."""
+    im = [[None] * w for _ in range(h)]; t = 16 if dxt3 else 8
+    for n in range(w * h // 16):
+        o = n * t; a = struct.unpack_from('<Q', d, o)[0] if dxt3 else -1; c0, c1, i = struct.unpack_from('<HHI', d, o + t - 8); c = _bloco(max(c0, c1 + 1) if dxt3 else c0, c1); x, y = n % (w // 4) * 4, n // (w // 4) * 4
+        for k in range(16): im[y + k // 4][x + k % 4] = (*c[i >> 2 * k & 3], (a >> 4 * k & 15) * 17)
+    return im
+def fecha_dxt(im, dxt3):
+    """O inverso de abre_dxt: em cada bloco, as pontas são o ponto mais escuro e o mais claro."""
+    o = []; luz = lambda p: p[0] * 3 + p[1] * 6 + p[2]; cor = lambda p: (p[0] * 31 + 127) // 255 << 11 | (p[1] * 63 + 127) // 255 << 5 | (p[2] * 31 + 127) // 255
+    for y in range(0, len(im), 4):
+        for x in range(0, len(im[0]), 4):
+            b = [im[j][i] for j in range(y, y + 4) for i in range(x, x + 4)]
+            if dxt3: o.append(P('<Q', sum((p[3] + 8) // 17 << 4 * k for k, p in enumerate(b))))
+            c1, c0 = sorted((cor(min(b, key=luz)), cor(max(b, key=luz)))); i = 0
+            if c0 != c1:
+                q = _bloco(c0, c1)
+                for k, p in enumerate(b): i |= min(range(4), key=lambda j: sum((u - v) ** 2 for u, v in zip(q[j], p))) << 2 * k
+            o.append(P('<HHI', c0, c1, i))
+    return b''.join(o)
+def texturas():
+    """TXD com as texturas do próprio jogo que os prédios usam, tiradas do gta3.img de quem instala.
+
+    Muitas vêm sem mipmaps e cintilariam nas fachadas: os níveis que faltam são feitos aqui."""
+    quer = {}; r = []
+    for t, n in info.get('texturas', ()): quer.setdefault(t + '.txd', set()).add(n)
+    with open(f'{SA}/models/gta3.img', 'rb') as f:
+        for x in [f.read(32) for _ in range(struct.unpack('<4sI', f.read(8))[1])]:
+            nomes = quer.get(x[8:].split(b'\0')[0].decode('latin1').lower())
+            if not nomes: continue
+            o, s = struct.unpack_from('<IH', x); f.seek(o * 2048); b = f.read(s * 2048); p = 28
+            while p + 12 <= len(b) and struct.unpack_from('<I', b, p)[0] == 0x15:
+                fim = p + 12 + struct.unpack_from('<I', b, p + 4)[0]; c = p + 24; n = b[c + 8:c + 40].split(b'\0')[0].decode('latin1').lower(); fmt, fcc, w, h, bits, lv, tipo, fl = struct.unpack_from('<I4sHHBBBB', b, c + 72)
+                if n in nomes:
+                    if struct.unpack_from('<I', b, c)[0] != 9 or fcc not in (b'DXT1', b'DXT3') or w % 4 or h % 4: raise ValueError('formato da textura ' + n)
+                    nomes.discard(n); q = c + 88; niveis = []
+                    for _ in range(lv): k = struct.unpack_from('<I', b, q)[0]; niveis.append(b[q + 4:q + 4 + k]); q += 4 + k
+                    if lv == 1:
+                        im = abre_dxt(niveis[0], w, h, fcc == b'DXT3')
+                        while min(len(im), len(im[0])) > 4:
+                            im = [[tuple(sum(v) // 4 for v in zip(l[i], l[i + 1], m[i], m[i + 1])) for i in range(0, len(l), 2)] for l, m in zip(im[::2], im[1::2])]; niveis.append(fecha_dxt(im, fcc == b'DXT3'))
+                    niveis = [v for v in niveis if v]; d = P('<II', 9, 0x1106) + n.encode().ljust(32, b'\0') + b'\0' * 32 + P('<I4sHHBBBB', fmt | 0x8000, fcc, w, h, bits, len(niveis), tipo, fl) + b''.join(P('<I', len(v)) + v for v in niveis)
+                    r.append(P('<III', 0x15, len(d) + 24, 0x1803FFFF) + P('<III', 1, len(d), 0x1803FFFF) + d + P('<III', 3, 0, 0x1803FFFF))
+                p = fim
+    falta = sorted(n for v in quer.values() for n in v)
+    if falta: raise ValueError('texturas ausentes no jogo: ' + ', '.join(falta))
+    d = P('<III', 1, 4, 0x1803FFFF) + P('<HH', len(r), 2) + b''.join(r) + P('<III', 3, 0, 0x1803FFFF); return P('<III', 0x16, len(d), 0x1803FFFF) + d
+
+# céu de Brasília na seca, nas oito horas do timecyc: alto do céu, horizonte, nuvens baixas, base das nuvens, filtros de cor 1 e 2
+CEU = (((3, 6, 20), (10, 16, 38), (12, 16, 30), (6, 8, 16), (100, 106, 128), (62, 66, 84)),        # meia-noite
+       ((10, 18, 44), (40, 42, 66), (32, 34, 52), (22, 24, 38), (98, 102, 122), (66, 68, 82)),      # 5h
+       ((58, 98, 158), (214, 158, 112), (196, 140, 110), (120, 96, 96), (96, 90, 88), (96, 82, 66)),  # 6h
+       ((66, 128, 206), (176, 200, 220), (208, 190, 168), (150, 146, 146), (92, 90, 86), (106, 98, 84)),  # 7h
+       ((44, 106, 196), (142, 186, 222), (226, 228, 230), (176, 184, 194), (92, 92, 90), (112, 107, 96)),  # meio-dia
+       ((62, 92, 160), (238, 158, 92), (240, 168, 112), (150, 104, 96), (100, 90, 82), (108, 84, 60)),   # 19h
+       ((34, 42, 92), (190, 98, 70), (150, 88, 80), (78, 56, 70), (98, 92, 96), (92, 74, 66)),       # 20h
+       ((6, 10, 30), (22, 26, 54), (20, 24, 42), (10, 12, 24), (100, 104, 124), (66, 68, 84)))       # 22h
+def ceu(texto):
+    """timecyc com horizonte mais longe e, nos climas de sol, o céu e a luz de Brasília, iguais em todas as regiões do mapa."""
+    o = []; sol = False; hora = 0
+    for l in texto.splitlines():
+        t = l.split()
+        if re.match(r'/{6,}\s*\w', l): sol = 'SUNNY' in l; hora = 0
+        elif len(t) > 40 and not l.startswith('/'):
+            t[27] = f'{max(float(t[27]) * 1.6, 900):.2f}'
+            if sol and hora < 8:
+                for i, c in zip((9, 12, 30, 33, 41, 45), CEU[hora]): t[i:i + 3] = map(str, c)
+            hora += 1; l = ' '.join(t)
+        o.append(l)
+    return '\n'.join(o) + '\n'
+
+def mapa(txd):
     # 1) mapa: sai San Andreas, entra Brasília
     drop = {d.lower() for d in info['drop']}; out = []; first = True
     for l in rd('data/gta.dat').splitlines():
@@ -84,23 +159,20 @@ def mapa():
         with open(f'{DST}/models/{n}', 'r+b') as f: f.write(P('<4sI', b'VER2', len(keep)) + b''.join(keep) + b'\0' * 32 * (c - len(keep)))
     # 3) mapa pronto, com radar e rotas
     shutil.copyfile(MOD + 'brasilia.img', f'{DST}/models/brasilia.img')
+    with open(f'{DST}/models/brasilia.img', 'r+b') as f:  # as texturas do jogo entram no fim, no lugar do TXD vazio que o mapa traz
+        n = struct.unpack('<4sI', f.read(8))[1]; k = next((i for i in range(n) if f.read(32)[8:].split(b'\0')[0] == b'bsbgta.txd'), None)
+        if k is not None: s = (len(txd) + 2047) // 2048; f.seek(0, 2); o = f.tell(); f.write(txd.ljust(s * 2048, b'\0')); f.seek(8 + 32 * k); f.write(P('<IH', o // 2048, s))
     # 4) água: Lago Paranoá e a borda do mapa no mesmo nível
     q = lambda x0, y0, x1, y1: '    '.join(f'{x:.1f} {y:.1f} -0.80000 0.00000 0.00000 0.10000 0.10000' for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))) + '  1'
     w = 'processed\n' + '\n'.join(q(*r) for r in ((1450, -900, 2600, 2300), (2600, -3000, 3000, 3000), (-3000, -3000, -2500, 3000), (-2500, 2300, 2600, 3000), (-2500, -3000, 2600, -2300))) + '\n'
     wr('data/water.dat', w); wr('data/water1.dat', w)
-    # 5) horizonte mais longe
-    for n in ('timecyc.dat', 'timecycp.dat'):
-        o = []
-        for l in rd('data/' + n).splitlines():
-            t = l.split()
-            if len(t) > 40 and not l.startswith('/'): t[27] = f'{max(float(t[27]) * 1.6, 900):.2f}'; l = ' '.join(t)
-            o.append(l)
-        wr('data/' + n, '\n'.join(o) + '\n')
+    # 5) céu e horizonte
+    for n in ('timecyc.dat', 'timecycp.dat'): wr('data/' + n, ceu(rd('data/' + n)))
 
 def configuracao_populacao(streaming, remendada, so_script):
     original = rd('stream.ini')
     vehicles = re.compile(r'(?mi)^([ \t]*vehicles[ \t]+)(\d+)')
-    memoria = 409600 if streaming == 'residente' else 204800
+    memoria = 524288 if streaming == 'residente' else 204800
     stream = re.sub(r'(?m)^(memory|devkit_memory)[ \t]+\d+',
                     lambda m: f'{m[1]} {memoria}', original)
     if so_script:
@@ -132,7 +204,7 @@ def pre_carregar_modelos():
             linha = linha.split('#', 1)[0].strip()
             if linha == 'objs': objetos = True
             elif linha == 'end': objetos = False
-            elif objetos and linha: ids.append(int(linha.split(',', 1)[0]))
+            elif objetos and linha and linha.split(',')[1].strip()[:3] != 'bsd': ids.append(int(linha.split(',', 1)[0]))  # o relevo fino carrega por distância
     if not ids or len(set(ids)) != len(ids) or any(not 0 <= i < 20000 for i in ids):
         raise Erro('A seção objs de brasilia.ide não contém uma lista válida de modelos.')
 
@@ -410,7 +482,7 @@ def main():
     streaming = a.streaming or (modo_instalado(DST) if ja else 'residente')
     if not so and not a.destino and not a.streaming:
         while True:
-            op = pergunta(f'Carregamento do mapa: [R]esidente (400 MiB) ou [N]ormal (200 MiB) [Enter = {streaming}]: ').lower()
+            op = pergunta(f'Carregamento do mapa: [R]esidente (512 MiB) ou [N]ormal (200 MiB) [Enter = {streaming}]: ').lower()
             if not op: break
             if op in ('r', 'residente', 'n', 'normal'):
                 streaming = 'residente' if op.startswith('r') else 'normal'
@@ -419,9 +491,9 @@ def main():
     try:
         s, g = script(a.passeio, streaming), textos()
         e, remendada = executavel()
-        stream, ciclo = configuracao_populacao(streaming, remendada, so)
+        stream, ciclo = configuracao_populacao(streaming, remendada, so); txd = None if so else texturas()
     except (AssertionError, ValueError, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
-    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(); xinput()
+    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(txd); xinput()
     grava('data/script/main.scm', s); grava(exe(SA), e)
     wr('stream.ini', stream); wr('data/popcycle.dat', ciclo)
     for l, b in g.items(): grava(f'text/{l}.gxt', b)

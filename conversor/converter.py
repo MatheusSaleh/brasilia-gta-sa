@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw, embasamento, relevo, arvores
+import rw, embasamento, relevo, arvores, area, materiais
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -20,6 +20,7 @@ talpha = {i: im.getextrema()[3][0] < 250 for i, im in imgs.items()}
 relevo.aplicar(sc, chunks, arr)  # degraus dos viadutos e ladeira leste
 embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
 arv = arvores.coletar(sc, arr)  # saem da malha: viram árvores do jogo e ipês próprios
+modelo = area.Area()  # área com materiais, fachadas e luz no padrão do GTA (issue 8)
 W = [[] for _ in range(9)]; boxes = []; cols = []; obox = []; skipped = collections.Counter(); oid = 0
 for m in sc['meshes']:
     n, k, cnt = m['n'], m['ni'], m['count']; o = m['off']; c = m['chunk']
@@ -48,6 +49,10 @@ for m in sc['meshes']:
             if (~ax).any(): q = w[~ax][:, I].reshape(-1, 3, 3).copy(); q[..., 2] += lift; cols.append((q, np.full(len(q), s, 'u1'), m['path']))
     if not m['vis']: skipped[top] += 1; continue
     # --- visual
+    fica = modelo.predio(m, sc['mats'][m['mats'][0]]['name'], lo, hi, IC)  # prédios refeitos por regra: só a colisão continua
+    if not fica.all():
+        if not fica.any(): continue
+        w, M, det, lo, hi = (x[fica] for x in (w, M, det, lo, hi)); IC = IC[fica] if IC is not None else None; cnt = int(fica.sum())
     nm = np.linalg.inv(M[:, :3, :3]); nw = np.einsum('ni,cji->cnj', N, nm.transpose(0, 2, 1).transpose(0, 2, 1)) if False else np.einsum('ni,cji->cnj', N, nm)
     nw = np.stack([-nw[..., 2], -nw[..., 0], nw[..., 1]], -1); nw /= np.linalg.norm(nw, axis=-1, keepdims=True) + 1e-9
     dl = .60 + .42 * np.clip(nw @ SUN, 0, 1) + .06 * nw[..., 2]
@@ -81,6 +86,10 @@ for m in sc['meshes']:
         if '/carros-parados/' in m['path']:
             # A malha tem quatro caixas: carroceria e cabine primeiro, eixos por último.
             distante = np.tile(a // 3 + np.arange(nt) < 24, cnt)
+        fica = modelo.guarda(m, mt['name'], t, uu, flip(base[:, T].reshape(-1, 3, 3), fl), distante, cnt)
+        if not fica.all():
+            t, uu, dc, nc, ce, distante = (x[fica] for x in (t, uu, dc, nc, ce, distante))
+            if not len(t): continue
         rec = [t, uu, dc * BRILHO, nc * .6, np.full(len(t), tid), np.full(len(t), al), ce[:, :2], distante, np.full(len(t), dec)]
         if mt['double']:
             rec = [np.concatenate([x, x[:, ::-1] if i < 4 else x]) for i, x in enumerate(rec)]
@@ -101,6 +110,12 @@ for _ in range(10):
     dup = lambda x: np.concatenate([x[~bad], x[bad], x[bad]])
     P, U, D, NG = (sub(x) for x in (P, U, D, NG)); T, A, CE, LOD, DEC, OP = (dup(x) for x in (T, A, CE, LOD, DEC, OP))
     CE[-2 * len(r):] = P[-2 * len(r):].mean(1)[:, :2]; LOD[-2 * len(r):] = True
+# --- materiais, prédios e luz no padrão do GTA: entram com texturas de id acima das da cidade
+HD = np.ones(len(P), bool); DT = np.zeros(len(P), bool); BASE = sc['ntex']
+q, caixas, objetos = modelo.monta(np.concatenate([x[0] for x in cols if x[2].startswith('cidade/chao')]), arv, [((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[5]) for b, c in zip(bx, obox) if c.startswith('cidade/postes')], P[(np.linalg.norm(P[:, 0] - P[:, 1], axis=1) < 90) & ~A], SUN, BRILHO); n = len(q['P'])
+P, U, D, NG = (np.concatenate([x, y.astype('f4')]) for x, y in ((P, q['P']), (U, q['U']), (D, q['D']), (NG, q['NG'])))
+T, A, LOD, DEC, HD = (np.concatenate([x, y]) for x, y in ((T, q['X'] + BASE), (A, q['alfa']), (LOD, q['longe']), (DEC, q['dec']), (HD, q['perto']))); DT = np.concatenate([DT, q['detalhe']]); CE = np.concatenate([CE, q['P'].mean(1)[:, :2]]); OP = np.concatenate([OP, np.ones(n, 'f4')])
+bx = np.concatenate([bx, [(*c, 4) for c in caixas]]); obox += ['cidade/telhados'] * len(caixas); DOJOGO = set(range(BASE, BASE + len(materiais.GTA)))
 print(f'{len(P)} triângulos visuais, {len(cp)} de colisão, {len(bx)} caixas; pulados {dict(skipped)}; {time.time()-t0:.0f}s; limites {P.min((0,1))} {P.max((0,1))}')
 # triângulos de colisão muito grandes: subdivide (COL guarda até 256 m do centro)
 for _ in range(8):
@@ -116,11 +131,13 @@ kv, kc, kb = key(CE), key(cp.mean(1)[:, :2]), key((bx[:, :2] + bx[:, 3:5]) / 2)
 # --- texturas: as usadas em muitas células vão para um TXD comum (pai)
 use = collections.Counter(); 
 for q in np.unique(np.c_[kv, T][T >= 0], axis=0): use[int(q[1])] += 1
-common = {t for t, n in use.items() if n >= 6}
-def tn(i): return f'bsbt{i}'
+common = {t for t, n in use.items() if n >= 6 or t >= BASE or t in [m['tex'] for m in sc['mats'] if m['name'] in ('glass', 'towerGlass')]}  # o vidro do Congresso aparece de longe
+def tn(i): return f'bsbt{i}' if i < BASE else materiais.nome_txd(materiais.NOMES[i - BASE])
 def pot(im):
     f = lambda v: 2 ** max(2, min(10, round(np.log2(v)))); return im.resize((f(im.width), f(im.height)), Image.LANCZOS)
-native = {t: rw.tex_native(tn(t), pot(imgs[t]), talpha[t]) for t in use}
+for t in use:
+    if t >= BASE and t not in DOJOGO: n = materiais.NOMES[t - BASE]; imgs[t], talpha[t] = materiais.PROPRIAS[n][0](), materiais.alfa(n)
+native = {t: rw.tex_native(tn(t), pot(imgs[t]), talpha[t]) for t in use if t not in DOJOGO}  # as do jogo entram na instalação
 print(f'{len(use)} texturas ({len(common)} comuns); {time.time()-t0:.0f}s')
 # --- ids livres (sem os IDEs regionais de San Andreas)
 gta = open(SA + '/data/gta.dat', encoding='latin1').read().splitlines()
@@ -150,14 +167,16 @@ def model(name, idx, org, lod):
         p[DEC[idx], :, 2] += .45
     names = np.unique(t); tm = np.searchsorted(names, t); op = np.repeat(OP[idx], 3).reshape(-1, 3, 1)
     q = np.concatenate([d, op, n, op], 2); q = np.round(np.clip(q, 0, 1) * 255)
-    uv = U[idx]; uv = np.where((t >= 0)[:, None, None], uv - np.floor(uv.min(1, keepdims=True)), 0); uv = np.round(uv, 4)
+    uv = U[idx]; ini = np.floor(uv.min(1, keepdims=True))
+    for i in np.unique(t[t >= BASE]): s = t == i; ini[s] = ini[s].min(0)  # um só deslocamento por textura: os vizinhos repartem os vértices
+    uv = np.where((t >= 0)[:, None, None], uv - ini, 0); uv = np.round(uv, 4)
     v, f = weld(p - org, uv, q); g = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]); f, tm = f[g], tm[g]
     assert len(v) < 65000, (name, len(v))
     return rw.dff(name, v[:, :3], v[:, 3:5], v[:, 5:9], v[:, 9:13], f.astype('u2'), tm.astype('u2'), [tn(int(x)) if x >= 0 else None for x in names]), len(f)
 order = lambda k: np.argsort(k, kind='stable')
 def split(k): o = order(k); u, s = np.unique(k[o], return_index=True); return dict(zip(u.tolist(), np.split(o, s[1:])))
 gv, gc, gb = split(kv), split(kc), split(kb); cells = sorted(set(gv) | set(gc) | set(gb), key=lambda c: ((c >> 8) // 4, (c & 255) // 4, c))
-files = [('bsbcom.txd', rw.txd([native[t] for t in sorted(common)]))]; objs = []; txdp = []; insts = []; colf = collections.OrderedDict(); st = collections.Counter(); mx = collections.Counter()
+files = [('bsbcom.txd', rw.txd([native[t] for t in sorted(common - DOJOGO)])), ('bsbgta.txd', rw.txd([]))]; objs = []; txdp = ['bsbcom, bsbgta']; insts = []; colf = collections.OrderedDict(); st = collections.Counter(); mx = collections.Counter()
 for c in cells:
     cx, cy = (c >> 8) - 64, (c & 255) - 64; tag = f'{c >> 8:02d}{c & 255:02d}'
     iv = gv.get(c, np.zeros(0, int)); ic = gc.get(c, np.zeros(0, int)); ib = gb.get(c, np.zeros(0, int))
@@ -165,11 +184,11 @@ for c in cells:
     org = np.array([(cx + .5) * CELL, (cy + .5) * CELL, round(float((z.min() + z.max()) / 2), 1)])
     own = sorted({int(t) for t in np.unique(T[iv]) if t >= 0} - common) if len(iv) else []; tx = 'bsbcom'
     if own: tx = 'bsbx' + tag; files.append((tx + '.txd', rw.txd([native[t] for t in own]))); txdp.append(f'{tx}, bsbcom')
-    op, al = iv[~A[iv]], iv[A[iv]]; mid = next(free); name = 'bsb' + tag; pts = [x for x in (P[iv].reshape(-1, 3), cp[ic].reshape(-1, 3), bx[ib][:, :3], bx[ib][:, 3:6]) if len(x)]
+    op, al = iv[~A[iv] & HD[iv]], iv[A[iv] & HD[iv]]; mid = next(free); name = 'bsb' + tag; pts = [x for x in (P[iv].reshape(-1, 3), cp[ic].reshape(-1, 3), bx[ib][:, :3], bx[ib][:, 3:6]) if len(x)]
     pts = np.concatenate(pts) - org; lo, hi = pts.min(0) - .1, pts.max(0) + .1; assert np.abs(pts[:, :2]).max() < 250, (c, lo, hi)
     parts = np.array_split(op, max(1, -(-len(op) // 18000))) if len(op) else []
     lodid = None
-    lod = op[LOD[op]]
+    lod = iv[~A[iv] & LOD[iv]]; lod = np.concatenate([lod, iv[A[iv] & LOD[iv] & (T[iv] >= BASE)]])  # a pintura das ruas também vai no distante
     if len(lod):
         # LOD: descarta miudezas; sempre visível até 1500 m
         b, k = model('lod' + tag, lod, org, True); lid = next(free); files.append((f'lod{tag}.dff', b)); objs.append(f'{lid}, lod{tag}, bsbcom, 1500, 0'); st['lod tris'] += k; st['lod MB'] += len(b) / 1e6; lodid = (lid, 'lod' + tag)
@@ -192,10 +211,14 @@ for c in cells:
             cb = rw.col3(nm, mid, lo, hi, bb, v, f, s)
         else: cb = rw.col3(nm, mid, lo, hi, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)
         colf.setdefault(f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col', []).append(cb); insts.append((mid, nm, org, lodid if i == 0 else None))
+    dt = iv[DT[iv]]
+    if len(dt):  # relevo fino das fachadas: some antes do modelo próximo e fica fora da pré-carga do modo residente
+        nm = 'bsd' + tag; did = next(free); b, k = model(nm, dt, org, False); files.append((nm + '.dff', b)); objs.append(f'{did}, {nm}, {tx}, 160, 0'); st['relevo'] += k; st['relevo MB'] += len(b) / 1e6
+        q = P[dt].reshape(-1, 3) - org; colf[f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col'].append(rw.col3(nm, did, q.min(0) - .1, q.max(0) + .1, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)); insts.append((did, nm, org, None))
     if len(al):
         nm = 'bsa' + tag; aid = next(free); b, k = model(nm, al, org, False); files.append((nm + '.dff', b)); objs.append(f'{aid}, {nm}, {tx}, 299, 4')
         q = P[al].reshape(-1, 3) - org; colf[f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col'].append(rw.col3(nm, aid, q.min(0) - .1, q.max(0) + .1, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)); insts.append((aid, nm, org, None)); st['alfa'] += k
-veg = arvores.gerar(arv, SA, cp, co, bx, np.array(obox), CELL, free); files += veg['files']; objs += veg['objs']
+veg = arvores.gerar(arv, SA, cp, co, bx, np.array(obox), CELL, free, objetos, area.OBJETOS); files += veg['files']; objs += veg['objs']
 for (a, b), v in veg['regcol'].items(): colf.setdefault(f'bsb_{a:02d}{b:02d}.col', []).extend(v)
 files += [(n, b''.join(v)) for n, v in colf.items()]
 # garagens e vagas viram geradores de carros
@@ -228,6 +251,7 @@ p, s, o = (np.concatenate(a) for a in zip(*col_artefato))
 np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=np.concatenate([bx, veg['troncos']]), o=o, ob=np.r_[on[len(co):], np.full(len(veg['troncos']), len(nomes))], nomes=np.r_[nomes, ['cidade/arvores']])
 im = radar.draw(); im.save(R + '/build/mapa.png'); files += radar.tiles(im) + rotas.gerar()
 rw.write_img(OUT + 'brasilia.img', files)
-spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA)
+spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA, objetos=len(objetos),
+            texturas=sorted({materiais.GTA[n][:2] for n in materiais.GTA if BASE + materiais.NOMES.index(n) in use}))
 json.dump(info, open(OUT + 'info.json', 'w'), indent=1)
 print(info | {'drop': len(drop)}, dict(st), dict(mx), f'img {os.path.getsize(OUT+"brasilia.img")/1e6:.0f} MB; {time.time()-t0:.0f}s'); print('maiores', sorted(((len(b) // 1024, n) for n, b in files), reverse=True)[:5])

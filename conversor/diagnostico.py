@@ -38,7 +38,8 @@ def caixas(b):
 def flutuando(g):
     """Prédios que tocam o chão de um lado e, do outro, deixam mais de 0,4 m de vão que se atravessa com a vista ou a pé."""
     z = emb.chao(np.concatenate([w[:, I].reshape(-1, 3, 3) for w, I in g['TERRA']])); fl = collections.defaultdict(list)
-    vis = g['P'].astype('f8'); col = np.concatenate([x[0] for x in g['cols']] + [caixas(np.concatenate(g['boxes']))]).astype('f8')
+    vis = np.concatenate([g['P'], *(x[0] for x in g['modelo'].tri)]).astype('f8')  # os materiais trocados ficam à parte, em Area.tri
+    col = np.concatenate([x[0] for x in g['cols']] + [caixas(np.concatenate(g['boxes']))]).astype('f8')
     lim = [(t, t.min(1), t.max(1)) for t in (vis, col)]
     pil = np.concatenate([np.c_[(lo + hi)[:, :2] / 2, lo[:, 2], hi[:, 2]] for p, lo, hi, _ in g['OBJ'] if p.endswith('/pilotis')])
     for p, lo, hi, w in g['OBJ']:
