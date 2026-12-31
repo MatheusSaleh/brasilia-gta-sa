@@ -11,6 +11,7 @@ A história, os personagens de apoio e as regras de trabalho vêm do Supremo Mot
 | Supremo Motorista | Fonte | No GTA |
 |---|---|---|
 | Rádio do Tribunal: buscar e levar ministros | `rides.ts` | corridas com cilindro no chão, ícone no radar e cronômetro |
+| Danos ao patrimônio, descontados por poste, árvore ou placa | `rides.ts` (`propPenalty`) | contador do script em `instalar.PATRIMONIO`; as árvores do GTA não caem |
 | Tipos de passageiro (orador, palestrante, novato, presidente, discreto) | `archetypes.ts` | regras extras na mesma corrida |
 | Vermelhos e Amarelos, polarização 0–100 | `factions.ts` | duas gangues com territórios e perseguição de carro |
 | Dr. Caixeta: carona e maleta | `banker.ts` | ligações no celular |

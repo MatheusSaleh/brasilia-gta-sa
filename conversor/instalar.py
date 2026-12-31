@@ -200,7 +200,32 @@ def ceu(texto):
         o.append(l)
     return '\n'.join(o) + '\n'
 
-def mapa(feitos):
+def soltos():
+    """Tabelas do jogo com os ajustes das árvores, dos postes e das placas. Devolve {arquivo: texto}, só para a cópia.
+
+    O GTA some com as árvores a 150 m e com os postes a 60 m, e o poste que não é desenhado também não acende: na cópia, os
+    usados em Brasília vão até onde começa o desenho distante. No object.dat entram as peças que ainda não caem ao serem
+    atingidas: as do jogo copiam os parâmetros de uma parecida, e as nossas trazem a linha pronta. As que contam como dano passam
+    a quebrar com a mesma batida que as arranca do chão, porque o contador não enxerga a peça que sai inteira."""
+    vistas = {**{i: info['vista'] for i in info['arvores']}, **{int(i): d for i, d in info['vistas'].items()}}; r = {}; achadas = set(); contam = set()
+    for arq in ('vegepart.IDE', 'dynamic.ide', 'dynamic2.ide'):
+        ls = rd('data/maps/generic/' + arq).splitlines()
+        for k, l in enumerate(ls):
+            c = l.split(',')
+            if len(c) != 5 or not c[0].strip().isdigit(): continue
+            if (i := int(c[0])) in info['patrimonio']: contam.add(c[1].strip().lower())
+            if i in vistas: achadas.add(i); c[3] = f' {vistas[i]}'; ls[k] = ','.join(c)
+        r['data/maps/generic/' + arq] = '\n'.join(ls) + '\n'
+    assert achadas == set(vistas), sorted(set(vistas) - achadas)
+    ls = rd('data/object.dat').splitlines(); fim = next(i for i, l in enumerate(ls) if l.startswith('*'))  # o motor para de ler na primeira linha com asterisco
+    par = {m[1].lower(): m[2] for m in (re.match(r'([^\s,;]+)[\s,]+(.+)', l) for l in ls[:fim]) if m}; novas = [f'{n}, {q if "," in q else par[q.lower()]}' for n, q in info['derruba'].items() if n.lower() not in par]
+    linhas = ls[:fim] + novas
+    for k, l in enumerate(linhas):  # o motor arranca a peça quando a batida passa de c[6] e a quebra quando batida x c[7] passa de 150
+        c = re.findall(r'[^\s,]+', l)
+        if len(c) > 8 and c[0].lower() in contam and float(c[6]) * float(c[7]) < 150: c[6] = str(max(100., float(c[6]))); c[7] = str(150 / float(c[6])); linhas[k] = ', '.join(c)
+    r['data/object.dat'] = '\n'.join(linhas + ls[fim:]) + '\n'; return r
+
+def mapa(feitos, tabelas):
     # 1) mapa: sai San Andreas, entra Brasília
     drop = {d.lower() for d in info['drop']}; out = []; first = True
     for l in rd('data/gta.dat').splitlines():
@@ -212,13 +237,7 @@ def mapa(feitos):
         if l.startswith('IMG ') and 'CUTSCENE' in l: out.append('IMG MODELS\\BRASILIA.IMG')
     out += [f'IPL DATA\\MAPS\\{f}' for f in sorted(os.listdir(MOD + 'maps')) if f.endswith('.ipl')]; wr('data/gta.dat', '\n'.join(out) + '\n')
     for f in os.listdir(MOD + 'maps'): shutil.copy(MOD + 'maps/' + f, f'{DST}/data/maps/{f}')
-    # as árvores do jogo somem a 150 m: na cópia, as usadas em Brasília vão até onde começa o desenho distante
-    usadas = set(info['arvores']); veg = []
-    for l in rd('data/maps/generic/vegepart.IDE').splitlines():
-        c = l.split(',')
-        if len(c) == 5 and c[0].strip().isdigit() and int(c[0]) in usadas: c[3] = f' {info["vista"]}'; l = ','.join(c)
-        veg.append(l)
-    wr('data/maps/generic/vegepart.IDE', '\n'.join(veg) + '\n')
+    for p, t in tabelas.items(): wr(p, t)
     # 2) diretórios dos IMG: tira modelos, colisões, texturas, IPLs e rotas de San Andreas
     def ide(p):
         s = None; r = []
@@ -286,7 +305,7 @@ def configuracao_populacao(streaming, remendada, so_script):
 
 def pre_carregar_modelos():
     """Pede os DFFs do IDE em lotes. O script principal fica ativo e nunca os libera."""
-    ids = list(info['arvores'])
+    ids = [*info['arvores'], *map(int, info['vistas'])]
     with open(MOD + 'maps/brasilia.ide', encoding='latin1') as f:
         objetos = False
         for linha in f:
@@ -321,6 +340,33 @@ def passeio():
         r += bytes.fromhex('c000') + I8(h) + I8(0) + bytes.fromhex('cb03') + F(x, y, z + 1) + bytes.fromhex('a100020c00') + F(x, y, z + .2) + bytes.fromhex('7301020c00') + F(g) + bytes.fromhex('7303') + bytes.fromhex('0100058813')
     return r
 
+PATRIMONIO = 5000  # variável global do script: quantos postes, semáforos, placas, paradas e lixeiras caíram perto do jogador
+def monta(partes, inicio):
+    """Junta partes de script a partir da posição inicio: bytes prontos, 'rótulo' ou (comando, 'rótulo') para saltar até ele."""
+    pos, onde = inicio, {}
+    for p in partes:
+        if isinstance(p, str): onde[p] = pos
+        else: pos += len(p) if isinstance(p, bytes) else 7
+    return b''.join(p if isinstance(p, bytes) else P('<HBi', p[0], 1, onde[p[1]]) for p in partes if not isinstance(p, str))
+
+def patrimonio(inicio, ids):
+    """Script paralelo que conta o dano ao patrimônio: PATRIMONIO recebe 1 por peça, e a estatística 125 (danos em $), 30 a 60.
+
+    O motor só mexe na 125 quando o carro bate noutro carro parado. Aqui, a cada quadro e para cada modelo de ids: se a peça mais
+    próxima, até 6,5 m, está quebrada e no quadro anterior não havia quebrada até 10,5 m, ela acabou de cair. Voltar a passar
+    por ela não conta de novo, porque o raio maior a vê antes."""
+    n = len(ids); assert 0 < n < 128; x, y, z, i, custo = (PATRIMONIO + 4 * k for k in range(1, 6)); lista = PATRIMONIO + 24
+    O = lambda op, *p: P('<H', op) + b''.join(p); I = lambda v: b'\x04' + P('<b', v); F = lambda v: b'\x06' + P('<f', v)
+    V = lambda v: b'\x02' + P('<H', v); item = lambda v: b'\x07' + P('<HHBB', v, i, n, 0x80); se = O(0xD6, I(0)); modelo, vista = item(lista), item(lista + 4 * n)
+    quebrada = lambda raio: se + O(0x716, V(x), V(y), V(z), F(raio), modelo, I(1), I(1))
+    return monta([(0x4F, 'conta'), b'\0', (2, 'fim'),
+        'conta', O(0x3A4, b'\x09PATRIMO\0'), O(0x111, I(0)),  # não para quando o jogador morre ou é preso
+        'quadro', O(1, I(0)), se + O(0x256, V(8)), (0x4D, 'quadro'), O(0xA0, V(12), V(x), V(y), V(z)), O(9, V(z), F(2)), O(4, V(i), I(0)),  # a origem dos postes fica a 4 m do chão
+        'modelo', quebrada(6.5), (0x4D, 'longe'), se + O(0x38, vista, I(0)), (0x4D, 'longe'),
+        O(8, V(PATRIMONIO), I(1)), O(0x209, I(30), I(60), V(custo)), O(0xA10, I(125), V(custo)),
+        'longe', O(4, vista, I(0)), quebrada(10.5), (0x4D, 'proximo'), O(4, vista, I(1)),
+        'proximo', O(8, V(i), I(1)), se + O(0x28, V(i), I(n)), (0x4D, 'modelo'), (2, 'quadro'), 'fim'], inicio)
+
 def script(com_passeio=False, streaming='normal'):
     """Devolve o main.scm com o começo trocado."""
     # 6) script inicial: CJ vestido na Esplanada, sem missões
@@ -336,6 +382,7 @@ def script(com_passeio=False, streaming='normal'):
     s += bytes.fromhex('b4010208000401') + bytes.fromhex('7303')
     if streaming == 'residente':
         s += pre_carregar_modelos()  # o fade de entrada só começa depois de carregar os modelos
+    ids = info['patrimonio']; s += patrimonio(A0 + len(s), ids); lista = PATRIMONIO + 24; assert not any(b[PATRIMONIO:lista + 8 * len(ids)]); b[lista:lista + 4 * len(ids)] = P(f'<{len(ids)}i', *ids)
     s += bytes.fromhex('6a0105e8030401') + bytes.fromhex('010005fa00e603') * 30
     if com_passeio: s += passeio()
     loop = A0 + len(s); s += bytes.fromhex('010005fa00') + b'\x02\x00\x01' + P('<i', loop)
@@ -609,9 +656,9 @@ def main():
     try:
         s, g = script(a.passeio, streaming), textos()
         e, remendada = executavel(streaming)
-        stream, ciclo = configuracao_populacao(streaming, remendada, so); feitos = None if so else {'bsbgta.txd': texturas(), **carros_parados()}
-    except (AssertionError, ValueError, IndexError, StopIteration, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
-    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(feitos); xinput()
+        stream, ciclo = configuracao_populacao(streaming, remendada, so); feitos = None if so else {'bsbgta.txd': texturas(), **carros_parados()}; tabelas = None if so else soltos()
+    except (AssertionError, KeyError, ValueError, IndexError, StopIteration, struct.error, FileNotFoundError) as q: raise Erro('Os arquivos deste GTA são diferentes dos esperados (outra versão ou jogo já modificado). Nada foi instalado. Detalhe: ' + repr(q))
+    if not so: copia(streaming); print('Instalando Brasília...', flush=True); mapa(feitos, tabelas); xinput()
     grava('data/script/main.scm', s); grava(exe(SA), e)
     wr('stream.ini', stream); wr('data/popcycle.dat', ciclo)
     for l, b in g.items(): grava(f'text/{l}.gxt', b)

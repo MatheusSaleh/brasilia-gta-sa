@@ -228,10 +228,11 @@ def longe(nome, plantas, esp, org):
     P = np.array(P).reshape(-1, 3) - org; D = np.array(D).reshape(-1, 1); rgba = lambda k: np.c_[np.clip(D * k * 255, 0, 255).repeat(3, 1), np.full(len(P), 255)].round()
     return rw.dff(nome, P, np.array(U).reshape(-1, 2), rgba(LUZ_LONGE), rgba(LUZ_LONGE * .3), np.array(T, 'u2'), np.zeros(len(T), 'u2'), ['bsbarvl'])
 
-def gerar(arv, sa, cp, co, bx, obox, cell, livres, objetos=(), modelos={}):
+def gerar(arv, sa, cp, co, bx, obox, cell, livres, objetos=(), modelos={}, proprios=()):
     """Monta tudo: arquivos do IMG, linhas do IDE, IPLs de texto (desenho distante) e IPLs binários (as árvores).
 
-    objetos: (id, x, y, z do chão, giro) de modelos do jogo que vão nos mesmos IPLs; modelos: id -> nome do DFF."""
+    objetos: (id, x, y, z do chão, giro) de modelos do jogo que vão nos mesmos IPLs; modelos: id -> nome do DFF;
+    proprios: ids dos modelos feitos aqui, que têm a origem no chão."""
     esp = especies(sa); livre = folga(arv, cp, co, bx, obox); pl = plantar(arv, esp, livre); files, objs, cols, ipes = [], [], [], {}
     nomes = sorted({p[0] for p in pl if p[0] not in esp}); cores = [c for c in IPES if any(n[6:9] == c[:3] for n in nomes)]; files.append(('bsbarv.txd', texturas(cores)))
     for n in nomes:
@@ -248,7 +249,7 @@ def gerar(arv, sa, cp, co, bx, obox, cell, livres, objetos=(), modelos={}):
         longes[cx, cy] = ((a, 'bsv' + tag, org), (b, 'lov' + tag, org))
     pe = {n: float(V[:, 2].min()) for n, V in vertices(sa, set(modelos.values())).items()}; assert not objetos or len(pe) == len(modelos), sorted(set(modelos.values()) - set(pe))
     extras = collections.defaultdict(list)
-    for i, x, y, z, g in objetos: extras[int(x // BLOCO), int(y // BLOCO)].append((i, (x, y, z - pe[modelos[i]]), (0, 0, np.sin(g / 2), np.cos(g / 2)))); reg[int(x // BLOCO), int(y // BLOCO)]
+    for i, x, y, z, g in objetos: extras[int(x // BLOCO), int(y // BLOCO)].append((i, (x, y, z - (0 if i in proprios else pe[modelos[i]])), (0, 0, np.sin(g / 2), np.cos(g / 2)))); reg[int(x // BLOCO), int(y // BLOCO)]
     # as regiões se dividem entre alguns IPLs de texto: ao abrir, o motor carrega de uma vez todos os binários de cada um
     ks = sorted(reg); pais = []
     for i, parte in enumerate(np.array_split(np.arange(len(ks)), 3)):

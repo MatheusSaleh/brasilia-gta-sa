@@ -51,7 +51,7 @@ Decisão do autor: o jogador é o CJ, e violência, polícia e dublagem seguem o
 | Início do jogo ou executável | `instalar.py --script` e abra o jogo |
 
 - `conversor/validar.py` confere estrutura e limites do motor. **Passar nele não prova que o jogo funciona.**
-- `conversor/diagnostico.py` mede postes fora do lugar, objetos flutuando, degraus, ladeiras bruscas e faces de colisão sem área.
+- `conversor/diagnostico.py` mede postes fora do lugar, ruas no escuro, objetos flutuando, degraus, ladeiras bruscas e faces de colisão sem área.
 - `conversor/batidas.py` procura batidas sem causa visível dentro do jogo. `instalar <GTA> <cópia> volta` põe um script de teste na cópia; com o jogo aberto, `volta` dirige sozinho pelos trajetos principais e lista cada batida com a malha que está ali. Sem a palavra `volta` na instalação, `registrar` anota as batidas de quem estiver dirigindo. `instalar.py --script` tira o script de teste.
 - `conversor/testar.ps1` abre o jogo, envia teclas e mouse, tira fotos e fecha só o processo que abriu. Exemplo de plano: `"11 tecla 0D;13 tecla 0D;17 tecla 0D;25 foto rua;26 mouse 800 0;28 foto lado"`. As três primeiras teclas (Enter) passam pelo menu até o jogo.
 - `instalar.py --passeio` leva o CJ a pontos de `build/passeio.json` (`[[x, y, olhar_x, olhar_y, hora], ...]`). É só para teste: rode `--script` depois para tirar.
@@ -70,10 +70,10 @@ Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária 
 
 ## Estado atual (versão 0.2.0)
 
-**Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados são do jogo e dá para levá-los; ao longe, um modelo parado montado na instalação ocupa o lugar deles ([carros.py](conversor/carros.py)).
+**Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Postes, semáforos, placas, paradas e bancas são objetos: os postes iluminam a rua, os carros obedecem aos semáforos e o que cai ao ser atingido soma dano ao patrimônio numa variável do script ([mobiliario.py](conversor/mobiliario.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados são do jogo e dá para levá-los; ao longe, um modelo parado montado na instalação ocupa o lugar deles ([carros.py](conversor/carros.py)).
 
 **Defeitos medidos:** nenhum em aberto no `diagnostico.py`. A pista sul do Eixo ainda tem 31% de inclinação em x≈975, a oeste da praça. Os quatro viadutos do Eixão passaram no teste automatizado da Steam nos dois sentidos.
 
-**Não existe ainda:** missões, ponto de salvamento, luz nos postes, interiores além dos saguões térreos.
+**Não existe ainda:** missões, ponto de salvamento, interiores além dos saguões térreos.
 
 **Não testado:** GTA 1.0 sem mods, pontes de carro, lago, bordas do mapa, morte e prisão, sessões longas, Alt+Tab.

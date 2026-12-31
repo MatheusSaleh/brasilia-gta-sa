@@ -3,9 +3,10 @@
 O converter.py entrega aqui os triângulos e prédios que caem nas áreas; `monta` devolve triângulos prontos, no mesmo formato.
 """
 import numpy as np
-import embasamento, fachadas, luz, materiais
+import embasamento, fachadas, luz, materiais, mobiliario
 from fachadas import PERTO, LONGE, AMBOS, DETALHE
-CELULA, PASSO, GRAMA, MEDIO, LARGO = 128, 5., 6.5, 9., 22.  # lado máximo dos triângulos do chão, em metros, perto de prédio ou árvore (na grama, um pouco mais), perto de poste e no resto: a sombra é por vértice
+CELULA, PASSO, GRAMA, MEDIO, LARGO = 128, 5., 6.5, 8., 22.  # lado máximo dos triângulos do chão, em metros, perto de prédio ou árvore (na grama, um pouco mais), perto de poste e no resto: a sombra e a luz são por vértice
+CLARO = 1.1, .78, .42  # cor da luz dos postes
 MEIO_FIO, CAL = (.18, .14), (1.32, 1.3, 1.22)  # largura e altura; cor de concreto caiado
 # objetos do jogo, citados por id: nome, distância mínima do chão tirada do DFF na conversão
 OBJETOS = {1344: 'cj_dumpster2', 1345: 'cj_dumpster', 1337: 'binnt07_la', 1339: 'binnt09_la', 1280: 'parkbench1', 1256: 'stonebench1', 1216: 'phonebooth1', 1300: 'bin1', 1359: 'cj_bin1', 1340: 'chillidogcart', 1285: 'newstandnew5', 1257: 'bustopm', 1264: 'blackbag1', 1220: 'cardboardbox2'}
@@ -69,7 +70,7 @@ class Area:
             s.tri.append((t[k], uv[k], base, np.full(k.sum(), materiais.NOMES.index(tex)), np.full(k.sum(), materiais.NOMES.index(pintura) if pintura else -1), lod[k], np.full(k.sum(), 'embasamento/' in m['path'] and 'plataforma' not in m['path'] or 'pilotis' in m['path']), np.full(k.sum(), 'pista' in m['path'] or 'estacionamento' in m['path'])))
         return ~k
     def monta(s, chao_col, arvores, postes, fora, sol, brilho):
-        """chao_col: triângulos do terreno; postes: (x, y, z do alto); fora: triângulos vizinhos, que só fazem sombra. Devolve (arrays, caixas de colisão, objetos)."""
+        """chao_col: triângulos do terreno; postes: (modelo, x, y, z do pé, lado do braço); fora: triângulos vizinhos, que só fazem sombra. Devolve (arrays, caixas de colisão, objetos)."""
         rng = np.random.default_rng(8); T, U, B, X, F, L, I, R = corta(*(np.concatenate(x) for x in zip(*s.tri))); o = fachadas.Obra(); z = embasamento.chao(chao_col); zr = embasamento.chao(T[R])
         ordem = sorted(range(len(s.predios)), key=lambda i: (s.predios[i][0], *s.predios[i][1].round().tolist())); conta = {}; blocos = []
         norte = sorted((p for p in s.predios if p[0] == 'ministerio'), key=lambda p: (p[1][1] < 0, -p[1][0])); letras = {id(p): (k if p[1][1] > 0 else 8 + k - sum(q[1][1] > 0 for q in norte)) for k, p in enumerate(norte)}
@@ -87,7 +88,7 @@ class Area:
         s.borda and s.encosta(o, z, chao_col); s.pisos(o, livres, z); s.remendos(o, T[R], zr, rng); s.meio_fio(o, T[R], T[X == materiais.NOMES.index('calcada')], z, zr); s.mobiliario(o, z, zr, {tuple(lo) for lo, _ in livres}, rng)
         # --- triângulos dos materiais trocados: o distante fica como veio, o próximo é dividido para receber a sombra
         n = normais(T); lod = dict(P=T, B=B, X=X, U=uv_mundo(T, n, X), nivel=np.where(L, LONGE, 0), g=np.zeros(T.shape[:2]), l=np.ones(T.shape[:2]), dec=R)
-        postes = [p for p in postes if materiais.dentro(np.array(p[:2]))]; o.luzes += [(x, y, h - .3, 17, 1.15) for x, y, h in postes]
+        postes = [p for p in postes if materiais.dentro(np.array(p[1:3]))]; mobiliario.desenha_longe(o, postes); postes = mobiliario.lampadas(postes)
         # mapas do que está perto de prédio ou árvore (fino) e de poste (médio), em quadrados de 4 m; a soma acumulada responde por retângulo
         quad = lambda v: np.clip(np.floor((np.asarray(v) + 3000) / 4).astype(int), 0, 1499)
         def mapa(caixas):
@@ -95,7 +96,7 @@ class Area:
             for i, j, k, l in quad(caixas): G[i + 1:k + 2, j + 1:l + 2] = 1
             return G.cumsum(0).cumsum(1)
         w = [t for _, t, _ in s.paredes if len(t)]; w = np.concatenate(w) if w else np.zeros((0, 3, 3))
-        fino = mapa(np.concatenate([[(*(p[1][:2] - 6), *(p[2][:2] + 6)) for p in s.predios], np.c_[w[..., :2].min(1) - 6, w[..., :2].max(1) + 6], [(q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3) for q in arvores]])); medio = mapa([(q[0] - 9, q[1] - 9, q[0] + 9, q[1] + 9) for q in postes])
+        fino = mapa(np.concatenate([[(*(p[1][:2] - 6), *(p[2][:2] + 6)) for p in s.predios], np.c_[w[..., :2].min(1) - 6, w[..., :2].max(1) + 6], [(q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3) for q in arvores]])); medio = mapa([(q[0] - 12, q[1] - 12, q[0] + 12, q[1] + 12) for q in postes])
         def lado(t, passo=PASSO):
             """Fino onde a sombra muda depressa, médio na luz dos postes; no resto, largo."""
             i, j = quad(t[..., :2].min(1)).T; k, l = quad(t[..., :2].max(1)).T + 1; tem = lambda G: G[k, l] - G[i, l] - G[k, j] + G[i, j] > 0; return np.where(tem(fino), passo, np.where(tem(medio), MEDIO, LARGO))
@@ -115,11 +116,11 @@ class Area:
             for c in ('g','l','X','nivel','dec'): extras[c] = m[c][i]
             ob = {c: np.concatenate([ob[c], extras[c]]) for c in ob}
         a = {c: np.concatenate([v[c] for v in (lod, hd, pin, ob)]) for c in lod}; k = (a['nivel'] > 0) & (np.linalg.norm(np.cross(a['P'][:, 1] - a['P'][:, 0], a['P'][:, 2] - a['P'][:, 0]), axis=1) > 1e-5); a = {c: v[k] for c, v in a.items()}
-        # --- luz
+        # --- luz; o modelo distante e a pintura da rua têm triângulos grandes, em que a mancha do poste viraria uma ponta clara: levam a luz média
         P = a['P'].reshape(-1, 3); nt = normais(a['P']); N = np.repeat(nt, 3, 0); opaco = ~np.array([materiais.alfa(m) for m in materiais.NOMES])[a['X']]; 
-        ceu, g = luz.calcula(P, N, np.concatenate([T, ob['P'][(ob['nivel'] & PERTO > 0) & ~np.array([materiais.alfa(m) for m in materiais.NOMES])[ob['X']]], fora]), arvores, o.luzes)
+        ceu, g, rua = luz.calcula(P, N, np.concatenate([T, ob['P'][(ob['nivel'] & PERTO > 0) & ~np.array([materiais.alfa(m) for m in materiais.NOMES])[ob['X']]], fora]), arvores, o.luzes, postes, np.repeat((a['nivel'] == LONGE) | a['dec'] & (a['nivel'] == AMBOS), 3))
         ceu = ceu.reshape(-1, 3) * a['l']; g = g.reshape(-1, 3); nt = np.round(nt * 24) / 24; dl = (.66 + .34 * np.clip(nt @ sol, 0, 1) + .05 * nt[:, 2])[:, None] * ceu; b = a['B']
-        dia = b * dl[..., None] * brilho * 1.12; noite = b * (np.array([.17, .20, .29]) * dl[..., None] + np.array([1, .84, .58]) * (a['g'] + .5 * g)[..., None]) * .6
+        dia = b * dl[..., None] * brilho * 1.12; noite = b * (np.array([.17, .20, .29]) * dl[..., None] + np.array([1, .84, .58]) * (a['g'] + .5 * g)[..., None] + np.array(CLARO) * rua.reshape(-1, 3)[..., None]) * .6
         print(f'padrão GTA: {conta}, {len(o.p)} quadros, {len(a["P"])} triângulos (próximo {int((a["nivel"] & PERTO > 0).sum())}, distante {int((a["nivel"] & LONGE > 0).sum())}, relevo {int((a["nivel"] & DETALHE > 0).sum())}), {len(o.luzes)} lâmpadas, {len(o.objetos)} objetos')
         return dict(P=a['P'], U=a['U'], D=dia, NG=noite, X=a['X'], perto=a['nivel'] & PERTO > 0, longe=a['nivel'] & LONGE > 0, detalhe=a['nivel'] & DETALHE > 0, dec=a['dec'], alfa=~opaco), o.caixas, o.objetos
     def encosta(s, o, z, chao_col):

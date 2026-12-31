@@ -32,7 +32,7 @@ MATERIAL = (
     (r'^concrete$', 'concreto', (1.1, 1.08, 1.03), False, None), (r'^runway$', 'pista', (1.1, 1.1, 1.1), False, None), (r'^concreteDark$', 'concreto', (.85, .84, .81), False, None), (r'^white$', 'empena', (1.08, 1.08, 1.06), False, None),
     (r'^whiteDouble$', 'empena', (1.12, 1.12, 1.1), False, None), (r'^asphaltSolid$', 'asfalto', (1.18, 1.16, 1.12), False, None), (r'^wood$', 'deque', (1.1, 1, .9), False, None),
     (r'^roof$', 'telhado', (1.2, 1.2, 1.2), False, None), (r'^caminho-de-terra#', 'terra', (1.0, .82, .68), False, None))
-FORA = re.compile(r'/postes|/placas|/bandeiras|/mastros')  # mobiliário urbano (issue 10)
+FORA = re.compile(r'/bandeiras|/mastros')  # mantêm a cor original
 TELHA = re.compile(r'/casas-telhado')
 # paredes refeitas uma a uma, qualquer que seja a planta: material (ou material e path) -> estilo de fachadas.ESTILOS
 PAREDES = ((r'^kit\.style\.(\w+)$', '', None), (r'^kit\.office$', '', 'brise'), (r'^kit\.school$', '', 'escola'), (r'^blockFacade$', '', 'brise'), (r'^kit\.houseFront$', '', 'casa_frente'), (r'^concrete$', r'/casas$', 'casa'), (r'^(tinted|white)$', r'/lago/mansoes', 'casa'))
