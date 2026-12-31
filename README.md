@@ -38,7 +38,7 @@ O instalador confere os arquivos antes de copiar e para se não forem os esperad
 ## O que ainda falta
 
 - Verificar se o carregamento do mapa ainda permite colisões antes de o objeto aparecer.
-- Os carros parados ainda são caixas simples.
+- Com o zoom do rifle ou da câmera fotográfica, os carros parados distantes somem enquanto o zoom durar.
 - Não há missões nem ponto de salvamento, e os postes não iluminam.
 - Falta testar as pontes de carro, o lago, as bordas do mapa, a volta depois de morrer ou ser preso e sessões longas.
 

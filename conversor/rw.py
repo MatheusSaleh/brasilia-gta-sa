@@ -73,10 +73,15 @@ def col3(name, mid, lo, hi, boxes, verts, faces, fsurf):
 def vazio(name):
     """DFF com um triângulo que não se vê, para objetos que só têm colisão ou só servem de par a um LOD."""
     return dff(name, np.array([[0, 0, 0], [.01, 0, 0], [0, .01, 0]]), np.zeros((3, 2)), np.zeros((3, 4)), np.zeros((3, 4)), np.array([[0, 1, 2]], 'u2'), np.zeros(1, 'u2'), [None])
-def bnry(insts):
-    """IPL binário, que o motor carrega e descarrega conforme a posição. insts: (id, (x, y, z), quatérnio (x, y, z, w)), sem LOD."""
-    b = b''.join(S('<7f3i', *p, *(max(-1., min(1., v)) for v in q), i, 0, -1) for i, p, q in insts)
-    return S('<4s6I12I', b'bnry', len(insts), 0, 0, 0, 0, 0, 76, len(b), *[0] * 10) + b
+def bnry(insts, carros=()):
+    """IPL binário, que o motor carrega e descarrega conforme a posição.
+
+    insts: (id, (x, y, z), quatérnio (x, y, z, w)[, linha do LOD no IPL de texto]); carros: geradores (modelo, x, y, z, rumo em radianos, cor 1, cor 2).
+    Os geradores levam 3 nas opções: aparecem a qualquer distância dentro do alcance (1) e escapam do limite de 5 carros
+    parados (2, que o motor ignora por um defeito; instalar.py ajusta o executável para o 1 valer pelos dois)."""
+    b = b''.join(S('<7f3i', *q[1], *(max(-1., min(1., v)) for v in q[2]), q[0], 0, q[3] if len(q) > 3 else -1) for q in insts)
+    c = b''.join(S('<4f8i', *q[1:5], q[0], *q[5:7], 3, 0, 0, 0, 10000) for q in carros)
+    return S('<4s6I12I', b'bnry', len(insts), 0, 0, 0, len(carros), 0, 76, len(b), *[0] * 6, 76 + len(b), len(c), 0, 0) + b + c
 
 def write_img(path, files):
     pos = (8 + 32 * len(files) + 2047) // 2048; d = b''
