@@ -40,7 +40,27 @@ Endereços virtuais da compilação de 5.971.456 bytes, com base de imagem `0x40
 
 Os limites de geração de carros em uso, carros aleatórios e pedestres civis passam de 12/45/25 para 64/60/55, respectivamente. O `popcycle.dat` duplica as duas primeiras colunas de cada horário, até 70 pedestres e 54 carros. `vehicles` no `stream.ini` passa de 12 para 22 modelos. Os pools continuam em 110 veículos e 140 pedestres.
 
-O instalador só aplica o conjunto se todas as assinaturas aparecerem nas quantidades esperadas e as constantes conferirem. Numa compilação diferente, avisa e conserva população e streaming de veículos do jogo original.
+O instalador só aplica o conjunto se todas as assinaturas aparecerem nas quantidades esperadas e as constantes conferirem. Ele reconhece duas compilações, a da Steam e a 1.0 US. Em qualquer outra, avisa e conserva população e streaming de veículos do jogo original.
+
+### Trânsito e pedestres na 1.0 US
+
+Os valores são os mesmos da Steam. Mudam os endereços e a precisão das constantes, que aqui é simples.
+
+| Trecho da 1.0 | Instruções alteradas |
+|---|---|
+| `CCarCtrl::GenerateOneRandomCar` (`0x430050`) | raio `0x43040D`, teto por modelo `0x4319FA`, mínimos do jogador `0x431A22` e da câmera `0x431A7A` |
+| `CCarCtrl::GenerateRandomCars` (`0x4341C0`) | limite de carros aleatórios `0x434222` |
+| `CCarCtrl::PossiblyRemoveVehicle` (`0x424F80`) | `0x4250EE` |
+| `CCarGenerator::CheckIfWithinRangeOfAnyPlayers` (`0x6F2F40`) | `0x6F30BB` |
+| Geração de pedestres (`0x616650`) | `0x61677D`, `0x616792`, `0x616804` e `0x616820` |
+| `CPopulation::AddToPopulation` (`0x614720`), policiais | `0x61488B` e `0x61489D` |
+| `CPopulation::ManagePed` (`0x611FC0`) | `0x6120FD` e `0x612126` |
+| `CVisibilityPlugins::SetRenderWareCamera` (`0x7328C0`) | `0x73293E`, `0x73295C` e `0x732976` |
+| Limites iniciais de carros e pedestres | `0x56D166`, `0x56D170` e `0x610E78` |
+
+- O teto por modelo é um imediato (`push 170.0f`), e não uma constante da `.rdata`.
+- O executável "Hoodlum" de 14.383.616 bytes tem duas seções `.text`. O código do jogo está na primeira.
+- Medido com CLEO, Mod Loader, SilentPatch, Open Limit Adjuster e MixSets, em 40 s de Eixo Monumental e Eixão: o carro mais próximo a surgir à vista passou de 147 para 241 m, e o pedestre, de 44 para 169 m. O MixSets pode sobrescrever parte destes valores se as opções `VehLimit`, `VehDespawnOnScr`, `VehDrawDist` ou `PedLimit` forem ativadas.
 
 ## Streaming de Brasília
 

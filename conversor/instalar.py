@@ -188,11 +188,12 @@ def textos():
 
     return out
 
-# Steam x86. Cada assinatura abrange o operando que muda e as instruções vizinhas.
+# Cada assinatura abrange o operando que muda e as instruções vizinhas.
 # Os novos operandos apontam para constantes que já existem na .rdata.
 # Tanto os operandos quanto as constantes antigas e novas são conferidos antes de escrever.
 # Colunas: prefixo, endereço antigo, sufixo, ocorrências, endereço novo, valor antigo, valor novo.
-DISTANCIAS_POPULACAO = (
+# Compilação da Steam (5.971.456 bytes): as constantes são quase todas de precisão dupla.
+DISTANCIAS_STEAM = (
     # CPopulation::GeneratePeds (a pé, antes dos multiplicadores de câmera e velocidade).
     ('a9ffff d9053cc5bf00 51 dc0d', 0x8B7508, 'dec9 d95dfc d945fc d91c24 e8e2ddffff', 1, 0x8A1E70, '<d', 42.5, 120.0),
     ('ffff d9053cc5bf00 8b16 dc0d', 0x8B7508, '8b4e04 83ec10 8bc4', 1, 0x8A1E70, '<d', 42.5, 120.0),
@@ -221,7 +222,7 @@ DISTANCIAS_POPULACAO = (
 )
 
 # Cada entrada traz uma assinatura e as posições dos limites a trocar dentro dela.
-LIMITES_POPULACAO = (
+LIMITES_STEAM = (
     # CCarCtrl::GenerateRandomCars: 45 → 60 carros aleatórios.
     ('833dd40b9e00 2d d905fc0b9e00 d90550fdc000 dc35381d', ((6, 60),)),
     # Inicialização do jogo: 12 → 64 carros em uso e 25 → 55 pedestres civis.
@@ -230,8 +231,46 @@ LIMITES_POPULACAO = (
     ('c705b45c9400ffffffff c705b85c940019000000 c705bc5c94', ((16, 55),)),
 )
 
+# Compilação 1.0 US: os mesmos ajustes, com constantes de precisão simples.
+DISTANCIAS_1_0 = (
+    # CPopulation::GeneratePeds: faixa à vista em AddToPopulation e GeneratePedsAtAttractors.
+    ('d80d1cf1b600 51 d80d', 0x86C850, 'd91c24 e880dfffff', 1, 0x858BB0, '<f', 42.5, 120.0),
+    ('d80d1cf1b600 8b06 8b4e04 83ec10 d80d', 0x86C850, '8bd4 d95c240c', 1, 0x858BB0, '<f', 42.5, 120.0),
+    ('d80d1cf1b600 51 d80d', 0x86D284, 'd91c24 e8', 2, 0x865374, '<f', 50.5, 140.0),
+    # CPopulation::AddToPopulation recalcula o intervalo ao criar um policial.
+    ('b301 e835ceffff d80d', 0x86C850, 'd99c2440010000', 1, 0x858BB0, '<f', 42.5, 120.0),
+    ('e823ceffff d80d', 0x86D284, 'd99c2444010000', 1, 0x865374, '<f', 50.5, 140.0),
+    # CPopulation::ManagePed: remoção dos pedestres comuns e dos retidos por mais tempo.
+    ('d80d1cf1b600 d80d', 0x858FF4, 'd85c2404 dfe0 f6c405 0f8b', 1, 0x859F80, '<f', 54.5, 250.0),
+    ('d80d1cf1b600 d80d', 0x866C14, 'd85c2404 dfe0 f6c405 0f8b', 1, 0x859070, '<f', 65.0, 270.0),
+    # CCarCtrl::GenerateOneRandomCar: raio de busca e mínimos do jogador e da câmera.
+    ('d9051cf1b600 6a00 d80d', 0x858970, '50 8d44242c 50', 1, 0x859070, '<f', 160.0, 270.0),
+    ('d9051cf1b600 d80d', 0x858A28, 'd85c2410 dfe0 f6c441 7472', 1, 0x859F80, '<f', 150.0, 250.0),
+    ('d9051cf1b600 d80d', 0x858BB0, 'ded9 dfe0 f6c441 0f84', 1, 0x859F80, '<f', 120.0, 250.0),
+    # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: faixa dos carros de vaga.
+    ('b301 d9051cf1b600 d80d', 0x858970, 'd95c241c d9442408', 1, 0x858FD8, '<f', 160.0, 300.0),
+    # CCarCtrl::PossiblyRemoveVehicle: distância à vista, antes do fator do modelo.
+    ('eb10 d9051cf1b600 d80d', 0x858F98, 'd95c2434 d905b4f9b600', 1, 0x858A4C, '<f', 170.0, 350.0),
+    # CVisibilityPlugins::SetRenderWareCamera: LOD distante de veículos e LOD/fade de pedestres.
+    ('d9051cf1b600 d80d', 0x858A28, 'd9c0 dec9 dcc0 d9153c80c800', 1, 0x858A4C, '<f', 150.0, 350.0),
+    ('d90518f1b600 d80d', 0x858B34, 'd9c0 d8c9 dcc0 d91d3480c800', 1, 0x8599D4, '<f', 60.0, 225.0),
+    ('d90518f1b600 d80d', 0x858CE0, 'd9c0 d8c9 dcc0 d91d3080c800', 1, 0x859F80, '<f', 70.0, 250.0),
+)
+LIMITES_1_0 = (
+    # CCarCtrl::GenerateRandomCars: 45 → 60 carros aleatórios.
+    ('a194909600 83f82d d80d388b8500 d82dbc909600', ((7, 60),)),
+    # Inicialização do jogo: 25 → 55 pedestres civis e 12 → 64 carros em uso.
+    ('83c404 c70538258d0019000000 c705245b8a000c000000 5ec3', ((9, 55), (19, 64))),
+    # CPopulation::Initialise também reinicia o limite de pedestres civis.
+    ('c70534258d00ffffffff c70538258d0019000000 c7053c258d00', ((16, 55),)),
+    # CCarCtrl::GenerateOneRandomCar: teto por modelo à vista. O valor é um imediato (push 170.0f → push 320.0f)
+    # e só um byte muda: 00 00 2A 43 → 00 00 A0 43.
+    ('d91c24 6800002a43 e8fcedfeff d80d1cf1b600 d85c2418', ((6, 0xA0),)),
+)
+POPULACAO = ((DISTANCIAS_STEAM, LIMITES_STEAM), (DISTANCIAS_1_0, LIMITES_1_0))
+
 def remenda_populacao(x):
-    """Aplica todos os ajustes de população juntos ou devolve None."""
+    """Aplica todos os ajustes da compilação reconhecida juntos ou devolve None."""
     if x[:2] != b'MZ':
         return None
     pe, = struct.unpack_from('<I', x, 0x3c)
@@ -249,15 +288,23 @@ def remenda_populacao(x):
     for i in range(secoes):
         offset = tabela + 40 * i
         nome, virtual, rva, tamanho, inicio = struct.unpack_from('<8sIIII', x, offset)
-        secoes_pe[nome.rstrip(b'\0')] = (base + rva, inicio, min(virtual, tamanho))
+        # O executável 1.0 "Hoodlum" repete .text e .data; o código do jogo está nas primeiras.
+        secoes_pe.setdefault(nome.rstrip(b'\0'), (base + rva, inicio, min(virtual, tamanho)))
     if not {b'.text', b'.rdata'} <= secoes_pe.keys():
         return None
     _, inicio, tamanho = secoes_pe[b'.text']
     codigo = x[inicio:inicio + tamanho]
     rdata, inicio_dados, tamanho_dados = secoes_pe[b'.rdata']
     dados = x[inicio_dados:inicio_dados + tamanho_dados]
+    for distancias, limites in POPULACAO:
+        alterado = aplica_populacao(x, codigo, inicio, dados, rdata, distancias, limites)
+        if alterado:
+            return alterado
+    return None
+
+def aplica_populacao(x, codigo, inicio, dados, rdata, distancias, limites_pop):
     alterado = bytearray(x)
-    for antes, original, depois, total, destino, formato, de, para in DISTANCIAS_POPULACAO:
+    for antes, original, depois, total, destino, formato, de, para in distancias:
         prefixo = bytes.fromhex(antes)
         assinatura = prefixo + P('<I', original) + bytes.fromhex(depois)
         if codigo.count(assinatura) != total:
@@ -271,7 +318,7 @@ def remenda_populacao(x):
             pos = inicio + ocorrencia.start() + len(prefixo)
             alterado[pos:pos + 4] = P('<I', destino)
 
-    for trecho, limites in LIMITES_POPULACAO:
+    for trecho, limites in limites_pop:
         assinatura = bytes.fromhex(trecho)
         if codigo.count(assinatura) != 1:
             return None
