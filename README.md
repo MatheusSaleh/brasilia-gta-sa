@@ -30,7 +30,7 @@ O modo **residente**, padrão numa instalação nova, carrega os modelos de Bras
 | Versão | Situação |
 |---|---|
 | Steam (`gta-sa.exe`) | testada |
-| 1.0 e outras (`gta_sa.exe`) | não testada |
+| 1.0 e outras (`gta_sa.exe`) | instalador não testado; o mapa funcionou numa 1.0 com mods |
 | Já modificada | não testada; prefira um jogo limpo |
 
 O instalador confere os arquivos antes de copiar e para se não forem os esperados. Se funcionar ou falhar numa versão não testada, [conte numa issue](https://github.com/MatheusSaleh/brasilia-gta-sa/issues).
@@ -38,7 +38,7 @@ O instalador confere os arquivos antes de copiar e para se não forem os esperad
 ## O que ainda falta
 
 - Verificar se o carregamento do mapa ainda permite colisões antes de o objeto aparecer.
-- Carros e pedestres surgem perto do jogador.
+- Os carros parados ainda são caixas simples.
 - Não há missões nem ponto de salvamento, e os postes não iluminam.
 - Falta testar as pontes de carro, o lago, as bordas do mapa, a volta depois de morrer ou ser preso e sessões longas.
 
