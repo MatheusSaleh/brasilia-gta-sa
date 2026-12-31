@@ -12,6 +12,8 @@ def carrega(sa):
     """Roda a primeira parte do converter.py guardando, por malha, os vértices de cada instância e a base dos postes."""
     s = open(AQUI + '/converter.py', encoding='utf-8').read(); assert s.count(FIM) == 1; s = s[:s.index(FIM)]
     a = "        if m.get('collider') == 'pole':\n"; b = "            boxes.append(np.c_[ce[:, 0] - r"; assert s.count(a) == s.count(b) == 1
+    # Continue medindo o apoio do bloco mesmo com a colisão separada no GLB.
+    s = s.replace("    if monumentos.substituir(", "    if m['path'] == 'cidade/ministerios': OBJ.append((m['path'], lo, hi, w))\n    if monumentos.substituir(")
     s = s.replace(a, "        if su != 'asphalt': OBJ.append((m['path'], lo, hi, w))\n" + a)
     c = '    su = m.get('; assert s.count(c) == 1; s = s.replace(c, "    if m['path'].startswith('cidade/chao') and not m['noCol']: TERRA.append((w, I))\n" + c)
     s = s.replace(b, "            pe = w[:, P[:, 1] <= P[:, 1].min() + .6].reshape(cnt, -1, 3); POSTE.append((m['path'], np.hypot(*(np.c_[boxes_xy(ce)] - (pe.min(1) + pe.max(1))[:, :2] / 2).T)))\n" + b)
@@ -38,7 +40,7 @@ def caixas(b):
 def flutuando(g):
     """Prédios que tocam o chão de um lado e, do outro, deixam mais de 0,4 m de vão que se atravessa com a vista ou a pé."""
     z = emb.chao(np.concatenate([w[:, I].reshape(-1, 3, 3) for w, I in g['TERRA']])); fl = collections.defaultdict(list)
-    vis = np.concatenate([g['P'], *(x[0] for x in g['modelo'].tri)]).astype('f8')  # os materiais trocados ficam à parte, em Area.tri
+    vis = np.concatenate([g['P'], g['modelo'].marcos['P'], *(x[0] for x in g['modelo'].tri)]).astype('f8')  # os materiais trocados ficam à parte, em Area.tri
     col = np.concatenate([x[0] for x in g['cols']] + [caixas(np.concatenate(g['boxes']))]).astype('f8')
     lim = [(t, t.min(1), t.max(1)) for t in (vis, col)]
     pil = np.concatenate([np.c_[(lo + hi)[:, :2] / 2, lo[:, 2], hi[:, 2]] for p, lo, hi, _ in g['OBJ'] if p.endswith('/pilotis')])
@@ -84,6 +86,36 @@ def perfis_corrigidos(h):
         print(f'   {nome}: até {inclinacao:.1%} de inclinação, {lacunas} amostras sem asfalto')
     return falhas
 
+def acessos_marcos(p, nomes, origens, enderecos):
+    """Filtro conservador em planta. Nenhuma face nova deve cobrir o ponto de chegada."""
+    t = p[np.char.startswith(nomes, 'cidade/marcos/')[origens]]
+    lo, hi = t[..., :2].min(1), t[..., :2].max(1)
+    ruins = []
+    for endereco in enderecos:
+        x, y = -endereco['z'], -endereco['x']
+        if ((lo[:, 0] < x+.5) & (hi[:, 0] > x-.5) & (lo[:, 1] < y+.5) & (hi[:, 1] > y-.5)).any():
+            ruins.append(endereco['id'])
+    return ruins
+
+
+def rampa_congresso(p, nomes, origens, centro):
+    """Piso mais alto da aproximação à laje, já quantizado e repartido em células do COL3."""
+    x, y = centro
+    perto = ((p[..., 0].max(1) >= x-104) & (p[..., 0].min(1) <= x-34)
+             & (p[..., 1].max(1) >= y-3) & (p[..., 1].min(1) <= y+3))
+    t = p[perto]
+    marco = nomes[origens[perto]] == 'cidade/marcos/congresso'
+    if not marco.any():
+        return False
+    # chao busca a superfície inferior. Inverter só a altura devolve o topo das faces viradas para cima.
+    altura = emb.chao(t * (1, 1, -1))
+    for dy in (-3, 0, 3):
+        h = np.array([altura(a, y+dy) for a in np.linspace(x-104, x-34, 701)], float)
+        if not np.isfinite(h).all() or h[0]-h[-1] < 8 or np.max(np.abs(np.diff(h))) > .12:
+            return False
+    return True
+
+
 def main():
     g = carrega(sys.argv[1]); n = m = 0
     print('\n1) POSTES: distância entre a colisão e a base visível')
@@ -117,11 +149,17 @@ def main():
     with np.load(rotas.R + '/build/colisao.npz') as dados:
         # A origem de cada célula cancela ao subtrair os vértices.
         p = dados['p'].astype('f8')
+        congresso = g['monumentos'].centros['Congresso Nacional']
+        acessos = acessos_marcos(p, dados['nomes'], dados['o'], g['sc']['addresses'])
+        rampa = rampa_congresso(p, dados['nomes'], dados['o'], congresso)
     e = np.round((p[:, 1:] - p[:, :1]) * 128).astype('i8')
     planos = int((np.cross(e[:, 0], e[:, 1]) == 0).all(axis=1).sum())
     print('\n5) PERFIS: continuidade do asfalto na ladeira leste e nos quatro viadutos')
     perfis = perfis_corrigidos(h)
+    print('\n6) MARCOS: rampa do Congresso e folga de 1 × 1 m nos endereços de missão')
+    print('   Rampa:', 'piso contínuo' if rampa else 'FALHA no acesso à laje')
+    print('   Endereços com possível obstáculo:', acessos)
     print(f'\nRESUMO postes fora do lugar: {n}; objetos flutuando: {m}; degraus na pista: {nd}; '
           f'ladeiras bruscas: {nl}; faces sem área: {planos}; perfis com falha: {perfis}')
-    return bool(n or m or nd or nl or planos or perfis)
+    return bool(n or m or nd or nl or planos or perfis or acessos or not rampa)
 if __name__ == '__main__': sys.exit(main())
