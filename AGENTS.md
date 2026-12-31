@@ -18,6 +18,8 @@ Supremo Motorista (createCity)
   → conversor/pacote.py      ZIP de Releases
 ```
 
+O autor decidiu em 31/12/2026 que Brasília vai deixar de substituir San Andreas e virar uma **ilha** num jogo intacto, com as missões. O caminho novo parte do mesmo `build/mod`: `conversor/ilha.py` e `conversor/instalar_ilha.py`. Leia [docs/ILHA.md](docs/ILHA.md) antes de mexer nele. A conversão total continua funcionando até a ilha alcançá-la.
+
 `build/` não vai para o git. Os comandos completos estão em [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Documentos
@@ -26,6 +28,7 @@ Supremo Motorista (createCity)
 |---|---|
 | [docs/PLANO.md](docs/PLANO.md) | para escolher o que fazer e em que ordem |
 | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | antes de mudar o conversor ou o instalador |
+| [docs/ILHA.md](docs/ILHA.md) | antes de mudar a versão em que Brasília é uma ilha |
 | [docs/GTA-MOTOR.md](docs/GTA-MOTOR.md) | formatos, limites do motor e armadilhas já descobertas |
 | [docs/SUPREMO-NO-GTA.md](docs/SUPREMO-NO-GTA.md) | antes de criar missões ou regras de jogo |
 
@@ -37,7 +40,7 @@ Decisão do autor: o jogador é o CJ, e violência, polícia e dublagem seguem o
 2. **Nunca escreva na pasta do GTA original.** O instalador só lê dela e trabalha numa cópia. Não remova as travas de `instalar.py`.
 3. **Não toque nos saves e configurações do GTA original.** A cópia usa `Documentos\GTA Brasilia User Files`. Faça backup do `gta_sa.set` dessa pasta antes de testar e devolva depois.
 4. **Não altere o Supremo Motorista** a partir daqui. O exportador só lê. Mudança na cidade em si é um PR naquele repositório.
-5. **`instalar.py` usa só a biblioteca padrão do Python.** Ele roda no Python embutido do ZIP, sem numpy nem Pillow.
+5. **`instalar.py` e `instalar_ilha.py` usam só a biblioteca padrão do Python.** Eles rodam no Python embutido do ZIP, sem numpy nem Pillow.
 6. **Remendos no executável são por assinatura de bytes**, com número exato de ocorrências, e não por endereço fixo. Se a assinatura não bater, avise e siga sem o remendo.
 7. Textos, commits e issues em português do Brasil.
 8. Instituições reais são só cenário. Personagens, ministros e empresas das missões são fictícios, como no Supremo Motorista.
@@ -47,6 +50,7 @@ Decisão do autor: o jogador é o CJ, e violência, polícia e dublagem seguem o
 | Mudou | Rode |
 |---|---|
 | Geometria, colisão, posições | `converter.py`, `diagnostico.py`, `instalar.py`, `validar.py` e abra o jogo |
+| Ilha | `python -m unittest discover -s conversor`, `ilha.py`, `instalar_ilha.py`, `validar_ilha.py` e abra o jogo |
 | Instalador | instalação a partir do ZIP numa pasta nova, com espaço e acento no nome |
 | Início do jogo ou executável | `instalar.py --script` e abra o jogo |
 
@@ -73,6 +77,8 @@ Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária 
 **Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Postes, semáforos, placas, paradas e bancas são objetos: os postes iluminam a rua, os carros obedecem aos semáforos e o que cai ao ser atingido soma dano ao patrimônio numa variável do script ([mobiliario.py](conversor/mobiliario.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados são do jogo e dá para levá-los; ao longe, um modelo parado montado na instalação ocupa o lugar deles ([carros.py](conversor/carros.py)).
 
 **Defeitos medidos:** nenhum em aberto no `diagnostico.py`. A pista sul do Eixo ainda tem 31% de inclinação em x≈975, a oeste da praça. Os quatro viadutos do Eixão passaram no teste automatizado da Steam nos dois sentidos.
+
+**Ilha, testada na 1.0 US com limit adjuster 7.7:** jogo novo, voo de Los Santos a Brasília com toque na pista, trânsito, polícia, estacionamentos, queda de postes e placas, salvar e recarregar em Brasília. A primeira missão de San Andreas foi concluída no protótipo, com o mesmo mapa e o mesmo script. Não testado: outras missões, sessões longas, uso com outros mods. O que falta está em [docs/ILHA.md](docs/ILHA.md).
 
 **Não existe ainda:** missões, ponto de salvamento, interiores além dos saguões térreos.
 

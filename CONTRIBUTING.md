@@ -50,6 +50,8 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 | `conversor/rotas.py` | ruas do trânsito e calçadas dos pedestres |
 | `conversor/radar.py` | mapa do radar |
 | `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, céu e início do jogo e monta, com arquivos do próprio jogo, o TXD de texturas e os carros parados vistos de longe |
+| `conversor/ilha.py`, `costa.py` | deslocam a cidade pronta para uma ilha a leste de San Andreas, com costa, radar e rotas ([docs/ILHA.md](docs/ILHA.md)) |
+| `conversor/instalar_ilha.py`, `validar_ilha.py` | instalam a ilha num GTA 1.0 com San Andreas intacta e conferem o resultado |
 | `conversor/validar.py` | confere a cópia instalada e os limites do motor |
 | `conversor/diagnostico.py` | mede postes fora do lugar, ruas no escuro, objetos flutuando, degraus, ladeiras bruscas e faces de colisão sem área |
 | `conversor/batidas.py` | dirige sozinho, ou acompanha quem dirige, e anota as batidas sem causa visível |
