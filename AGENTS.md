@@ -68,7 +68,7 @@ Diga no PR o que você viu no jogo e o que não testou.
 
 Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária em `x=−960, y=0` e o CJ começa em `x=620, y=30`.
 
-## Estado atual (versão 0.1.1)
+## Estado atual (versão 0.2.0)
 
 **Funciona, testado na versão da Steam:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados ainda são caixas (issue 7).
 
@@ -76,4 +76,4 @@ Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária 
 
 **Não existe ainda:** missões, ponto de salvamento, luz nos postes, interiores além dos saguões térreos.
 
-**Não testado:** GTA 1.0, pontes de carro, lago, bordas do mapa, morte e prisão, sessões longas, Alt+Tab.
+**Não testado:** GTA 1.0 sem mods, pontes de carro, lago, bordas do mapa, morte e prisão, sessões longas, Alt+Tab.
