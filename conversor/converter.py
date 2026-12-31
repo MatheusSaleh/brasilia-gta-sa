@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw, embasamento, relevo, arvores, area, materiais, carros
+import rw, embasamento, relevo, arvores, area, materiais, carros, marcos
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -21,6 +21,7 @@ relevo.aplicar(sc, chunks, arr)  # degraus dos viadutos e ladeira leste
 embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
 arv = arvores.coletar(sc, arr)  # saem da malha: viram árvores do jogo e ipês próprios
 vagas = carros.coletar(sc, arr)  # saem da malha e da colisão: viram carros do jogo
+monumentos = marcos.Marcos(sc)
 modelo = area.Area()  # área com materiais, fachadas e luz no padrão do GTA (issue 8)
 W = [[] for _ in range(9)]; boxes = []; cols = []; obox = []; skipped = collections.Counter(); oid = 0
 for m in sc['meshes']:
@@ -35,9 +36,11 @@ for m in sc['meshes']:
     w = np.einsum('ni,cij->cnj', np.c_[P, np.ones(n)], M)[:, :, :3]; w = np.stack([-w[..., 2], -w[..., 0], w[..., 1]], -1)
     det = np.linalg.det(M[:, :3, :3]) < 0
     lo, hi = w.min(1), w.max(1)
+    if monumentos.substituir(m['path'], sc['mats'][m['mats'][0]]['name'], lo, hi): continue
     # --- colisão: tudo que colide no jogo, mais as pistas (dão o piso de asfalto)
     su = m.get('surface')
-    if not m['noCol'] or su == 'asphalt':
+    # A colisão do ministério está no GLB, com passagem atrás da colunata.
+    if (not m['noCol'] or su == 'asphalt') and m['path'] != 'cidade/ministerios':
         s = SURF.get(su, 4); lift = .04 if m['noCol'] else 0
         if m.get('collider') == 'pole':
             # como o poleShape do Supremo Motorista: a origem da instância, não o centro da malha (o braço da luminária o desloca)
@@ -96,6 +99,7 @@ for m in sc['meshes']:
         if al: ALP = globals().setdefault('ALP', []); ALP.append((oid, op))
         oid += 1; W_op = globals().setdefault('W_op', []); W_op.append(np.full(len(rec[0]), op, 'f4'))
 P, U, D, NG, T, A, CE, LOD, DEC = (np.concatenate(x) for x in W); OP = np.concatenate(W_op); del W, W_op
+modelo.marcos = monumentos.montar(cols)
 cp = np.concatenate([x[0] for x in cols]); cs = np.concatenate([x[1] for x in cols]); co = np.repeat([x[2] for x in cols], [len(x[0]) for x in cols]); bx = np.concatenate(boxes)
 ar = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1); ok = ar > 1e-5
 P, U, D, NG, T, A, CE, LOD, DEC, OP = (x[ok] for x in (P, U, D, NG, T, A, CE, LOD, DEC, OP))
@@ -232,7 +236,7 @@ def top_z(x, y, zmax=1e9):
 # estacionamentos, garagem da frota e os cinco carros do Eixo Monumental viram geradores de carros
 frota = [(carros.FROTA[i % 6], -f['position']['z'], -f['position']['x'], f['position']['y'], (f['yaw'] + np.pi / 2) % 6.2832) for i, f in enumerate(sc['fleet'] or [])]
 frota += [(560, x, y, top_z(x, y, 60), np.pi / 2 * (1 if y > 0 else -1)) for x, y in ((560, 141), (560, -141), (300, 141), (0, -141), (-300, 141))]
-piso = np.isin(cs, (1, 4, 16)); vagas = carros.desimpedidas(vagas, cp[~piso], np.concatenate([bx, veg['troncos']]), np.array([((b[0] + b[3]) / 2, (b[1] + b[4]) / 2) for b in veg['troncos']] + [q[1:3] for q in objetos]))
+piso = np.isin(cs, (1, 4, 16)); vagas = carros.desimpedidas(vagas, cp[~piso | np.char.startswith(co, "cidade/marcos/")], np.concatenate([bx, veg['troncos']]), np.array([((b[0] + b[3]) / 2, (b[1] + b[4]) / 2) for b in veg['troncos']] + [q[1:3] for q in objetos]))
 par = carros.gerar(carros.ocupar(vagas, frota), embasamento.chao(cp[piso]), free); files += par['files']; objs += par['objs']
 os.makedirs(OUT + 'maps', exist_ok=True)
 for f in os.listdir(OUT + 'maps'): os.remove(OUT + 'maps/' + f)

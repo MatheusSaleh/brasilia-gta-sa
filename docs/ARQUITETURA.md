@@ -37,6 +37,12 @@ Leva cerca de 7 min, a maior parte na luz, e segue estas etapas:
 
 `rw.col3` descarta as faces que viram linha no arredondamento de 1/128 m (veja a armadilha em [GTA-MOTOR.md](GTA-MOTOR.md)). `build/colisao.npz` guarda os triângulos após esse arredondamento e a malha de origem de cada triângulo (`o`) e caixa (`ob`), que são índices em `nomes`. O registrador de batidas e o mapa de depuração usam esse arquivo.
 
+### Marcos de Brasília (`marcos.py`)
+
+Depois do embasamento, `Marcos.substituir` decide por caminho exato, material e lote quais malhas saem da cena. As substituições retiram visual e colisão juntos. Os complementos preservam a geometria aproveitável, como a pista da Ponte JK e os pilotis das superquadras. Os Ministérios mantêm a fachada gerada por regra, com o térreo recuado e a colisão da lâmina definida no GLB.
+
+`Marcos.montar` usa os centros de `landmarks` e a altura do terreno. Os prédios repetidos usam a base de cada instância. `addresses` permanece como foi exportado. As faces próximas passam pela luz de `area.py`, as distantes entram no LOD e as colisões aparecem em `colisao.npz` como `cidade/marcos/<nome>`. O [guia dos modelos](../modelos/README.md) explica a geração e os limites.
+
 ### Relevo das pistas (`relevo.py`)
 
 O Supremo Motorista sobe cada peça de viaduto (rampas, tabuleiro, faixas, guarda-corpos) pela altura de um ponto só, e em ladeira elas não se encontravam: havia paredes de até 2,1 m na pista. `relevo.py` põe as 12 peças de cada viaduto sobre uma base única, que liga a pista de um lado à do outro, e desvira as faixas que vinham de cabeça para baixo. O perfil da lombada continua o mesmo.

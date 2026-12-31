@@ -96,11 +96,17 @@ def ministerio(o, lo, hi, cor, rng, letra):
         W = f.larg; mw = (W - 2 * g) / n
         for u in (0, W - g): f.parede(u, u + g, 0, H + .8, 0, 'empena', SOL, luz=(.82, 1))
         f.parede(g, W - g, H - topo, H + .8, 0, 'empena', SOL); f.deitado(g, W - g, H - topo, -rec, 0, 'empena', ESC, False); f.lado(g, 0, H - topo, -rec, 0, 'empena', CONC, True); f.lado(W - g, 0, H - topo, -rec, 0, 'empena', CONC, False)
-        f.caixa(g, W - g, terreo - .45, terreo, -rec, 0, 'empena', SOL, 'ftb')
+        recuo = 2.4
+        f.caixa(g, W - g, terreo - .45, terreo, -recuo, 0, 'empena', SOL, 'ftb')
+        f.lado(g, 0, terreo - .45, -recuo, -rec, 'empena', CONC, True)
+        f.lado(W - g, 0, terreo - .45, -recuo, -rec, 'empena', CONC, False)
         # térreo envidraçado, aceso à noite, com pilares
-        f.parede(g, W - g, 0, terreo - .45, -rec, 'saguao', (.8, .84, .82), inteira=(n, 1), noite=.5, nivel=LONGE)
-        for k in range(n): f.parede(g + k * mw, g + (k + 1) * mw, 0, terreo - .45, -rec, 'saguao', (.95, 1, .97), inteira=(1, 1), luz=(.9, .7), noite=.62 if rng.random() < .8 else .1, nivel=PERTO)
-        for k in range(2, n, 2): f.caixa(g + k * mw - .3, g + k * mw + .3, 0, terreo - .45, -rec, 0, 'empena', SOL, 'fed', nivel=PERTO)
+        f.parede(g, W - g, 0, terreo - .45, -recuo, 'saguao', (.8, .84, .82), inteira=(n, 1), noite=.5, nivel=LONGE)
+        for k in range(n): f.parede(g + k * mw, g + (k + 1) * mw, 0, terreo - .45, -recuo, 'saguao', (.95, 1, .97), inteira=(1, 1), luz=(.9, .7), noite=.62 if rng.random() < .8 else .1, nivel=PERTO)
+        for k in range(2, n, 2):
+            u = g + k * mw
+            a, b = f.p(u-.3, 0, -.6), f.p(u+.3, terreo-.45, 0)
+            o.cubo(np.minimum(a,b), np.maximum(a,b), 'empena', SOL, None, PERTO)
         for a in range(9):
             v = terreo + a * fh; aceso = rng.random(n) < .1; t = rng.integers(n)
             if rng.random() < .55: aceso[t:t + rng.integers(3, 10)] = True

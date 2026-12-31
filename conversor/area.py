@@ -38,6 +38,7 @@ def uv_mundo(t, n, tex):
     return np.stack([np.where(a == 0, y, x) / e[..., 0], -np.where(a == 2, y, z) / e[..., 1]], -1)
 
 class Area:
+    marcos = None
     def __init__(s): s.tri, s.predios, s.paredes, s.lajes, s.plataformas = [], [], [], [], []; s.borda = False
     def predio(s, m, material, lo, hi, cor):
         """Marca as instâncias que serão refeitas por regra. Devolve quais continuam como estão."""
@@ -106,6 +107,13 @@ class Area:
         # --- quadros das fachadas
         q = lambda v: np.array(v, 'f8')[:, [[0, 1, 2], [0, 2, 3]]].reshape(-1, 3, *np.array(v[0]).shape[1:]); p = q(o.p); N = len(p); d2 = lambda v: np.repeat(np.array(v), 2, 0)
         ob = dict(P=p, B=np.repeat(d2(o.cor)[:, None].astype('f8'), 3, 1), X=d2(o.tex), U=q(o.uv), nivel=d2(o.nivel), g=q(o.noite), l=q(o.luz), dec=np.zeros(N, bool))
+        if s.marcos is not None:
+            # Não deixe uma face grande cruzar várias células sem vértices intermediários.
+            m = s.marcos
+            p, u, b, i = divide(m['P'], m['U'], m['B'], np.arange(len(m['P'])), lado=lambda t: 90)
+            extras = dict(P=p, U=u, B=b)
+            for c in ('g','l','X','nivel','dec'): extras[c] = m[c][i]
+            ob = {c: np.concatenate([ob[c], extras[c]]) for c in ob}
         a = {c: np.concatenate([v[c] for v in (lod, hd, pin, ob)]) for c in lod}; k = (a['nivel'] > 0) & (np.linalg.norm(np.cross(a['P'][:, 1] - a['P'][:, 0], a['P'][:, 2] - a['P'][:, 0]), axis=1) > 1e-5); a = {c: v[k] for c, v in a.items()}
         # --- luz
         P = a['P'].reshape(-1, 3); nt = normais(a['P']); N = np.repeat(nt, 3, 0); opaco = ~np.array([materiais.alfa(m) for m in materiais.NOMES])[a['X']]; 

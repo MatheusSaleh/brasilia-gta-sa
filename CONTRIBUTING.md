@@ -35,6 +35,8 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 |---|---|
 | `exporter/` | gera a cidade do Supremo Motorista e grava a geometria em `build/geo` |
 | `conversor/converter.py` | transforma a geometria em modelos, texturas, colisão e posições do GTA, em `build/mod` |
+| [`modelos/`](modelos/README.md) | código e GLBs dos marcos de Brasília, com modelos próximo, distante e de colisão |
+| `conversor/marcos.py` | posiciona os GLBs e troca malhas específicas sem deslocar os endereços |
 | `conversor/embasamento.py` | apoia os prédios em ladeira: embasamento de concreto e pilares até o chão |
 | `conversor/arvores.py` | troca as árvores da cidade pelas do jogo, faz os ipês e o desenho das árvores à distância |
 | `conversor/carros.py` | troca as caixas dos estacionamentos por carros do jogo e escolhe que vagas têm carro |
