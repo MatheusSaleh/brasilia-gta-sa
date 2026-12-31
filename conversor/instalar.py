@@ -486,6 +486,13 @@ DISTANCIAS_1_0 = (
     ('d90518f1b600 d80d', 0x858B34, 'd9c0 d8c9 dcc0 d91d3480c800', 1, 0x8599D4, '<f', 60.0, 225.0),
     ('d90518f1b600 d80d', 0x858CE0, 'd9c0 d8c9 dcc0 d91d3080c800', 1, 0x859F80, '<f', 70.0, 250.0),
 )
+# Só o que os estacionamentos cheios pedem. A ilha (instalar_ilha.py) usa apenas estes, para não mudar San Andreas.
+VAGAS_1_0 = (
+    # CCarGenerator::CheckForBlockage: raio de busca fixo (je -> jmp e 2.0f -> -1.0f), para aceitar vagas vizinhas ocupadas.
+    ('85c0 57 8be9 740b 8bc8 8b5124 89542410 eb08 c744241000000040', ((5, 0xEB), (24, 0x80), (25, 0xBF))),
+    # CFileLoader::LoadCarGenerator (IPL binário): idem, "opções & 2" -> "& 1" para escapar do limite de 5 carros parados.
+    ('81e202ffffff 52 8b54240c 52 33d2 668b502c', ((2, 1),)),
+)
 LIMITES_1_0 = (
     # CCarCtrl::GenerateRandomCars: 45 → 60 carros aleatórios.
     ('a194909600 83f82d d80d388b8500 d82dbc909600', ((7, 60),)),
@@ -501,14 +508,10 @@ LIMITES_1_0 = (
     ('c744243400008c42 0fbf8ea6040000', ((6, 0xDC),)),
     # CCarGenerator::CheckIfWithinRangeOfAnyPlayers: alcance sem o fator do zoom, trocado pelo endereço de uma constante 1,0.
     ('b301 d9051cf1b600 d80d70898500 d95c241c', ((4, 0x24), (5, 0x86), (6, 0x85), (7, 0x00))),
-    # CCarGenerator::CheckForBlockage: raio de busca fixo (je -> jmp e 2.0f -> -1.0f), para aceitar vagas vizinhas ocupadas.
-    ('85c0 57 8be9 740b 8bc8 8b5124 89542410 eb08 c744241000000040', ((5, 0xEB), (24, 0x80), (25, 0xBF))),
-    # CFileLoader::LoadCarGenerator (IPL binário): idem, "opções & 2" -> "& 1" para escapar do limite de 5 carros parados.
-    ('81e202ffffff 52 8b54240c 52 33d2 668b502c', ((2, 1),)),
-)
+) + VAGAS_1_0
 POPULACAO = ((DISTANCIAS_STEAM, LIMITES_STEAM), (DISTANCIAS_1_0, LIMITES_1_0))
 
-def remenda_populacao(x):
+def remenda_populacao(x, conjuntos=POPULACAO):
     """Aplica todos os ajustes da compilação reconhecida juntos ou devolve None."""
     if x[:2] != b'MZ':
         return None
@@ -535,7 +538,7 @@ def remenda_populacao(x):
     codigo = x[inicio:inicio + tamanho]
     rdata, inicio_dados, tamanho_dados = secoes_pe[b'.rdata']
     dados = x[inicio_dados:inicio_dados + tamanho_dados]
-    for distancias, limites in POPULACAO:
+    for distancias, limites in conjuntos:
         alterado = aplica_populacao(x, codigo, inicio, dados, rdata, distancias, limites)
         if alterado:
             return alterado
@@ -566,11 +569,11 @@ def aplica_populacao(x, codigo, inicio, dados, rdata, distancias, limites_pop):
             alterado[pos + offset] = limite
     return bytes(alterado)
 
-def executavel(streaming):
-    """Devolve o executável pronto e indica se recebeu o remendo de população."""
+def executavel(streaming, pasta=b'GTA Brasilia User Files', conjuntos=POPULACAO):
+    """Devolve o executável pronto e indica se recebeu o remendo de população. Sem streaming, a memória fica como está."""
     x = open(f'{SA}/{exe(SA)}', 'rb').read(); a = b'GTA San Andreas User Files'
     if a not in x: raise Erro('Este executável do GTA não é compatível (pasta de usuário não encontrada).')
-    x = x.replace(a, b'GTA Brasilia User Files'.ljust(len(a), b'\0'))
+    x = x.replace(a, pasta.ljust(len(a), b'\0'))
     # Mouse: ao entrar e sair do menu em tela cheia, o jogo destrói e recria o mouse do DirectInput. No Windows atual o
     # registro do novo se perde e a câmera e os cliques param. Os 3 trechos são pulados (je -> jmp): vale o mouse da abertura.
     alvo = lambda m, g: m.end(g) + struct.unpack('<i', m[g])[0]
@@ -583,11 +586,12 @@ def executavel(streaming):
         print('  aviso: correção do mouse não aplicada (executável diferente do testado)')
     # Memória: depois de ler o stream.ini, o CStreaming::Init2 volta o limite para 50 MB (e os veículos para 22). Com o mapa residente,
     # que passa disso, o motor descarta cada modelo de carro assim que ele chega.
-    m = list(re.finditer(rb'\xc7\x05....(\x00\x00\x20\x03)\xc7\x05....\x16\x00\x00\x00', x, re.S))
-    if len(m) == 1: x = x[:m[0].start(1)] + P('<I', MEMORIA[streaming] * 1024) + x[m[0].end(1):]
+    m = streaming and list(re.finditer(rb'\xc7\x05....(\x00\x00\x20\x03)\xc7\x05....\x16\x00\x00\x00', x, re.S))
+    if m is None: pass  # quem ajusta é o limit adjuster
+    elif len(m) == 1: x = x[:m[0].start(1)] + P('<I', MEMORIA[streaming] * 1024) + x[m[0].end(1):]
     else: print('  aviso: limite de memória do streaming não ajustado (executável diferente do testado)')
     try:
-        populacao = remenda_populacao(x)
+        populacao = remenda_populacao(x, conjuntos)
     except struct.error:
         populacao = None
     if populacao is None:
@@ -639,6 +643,7 @@ def main():
         p = os.path.join(R if AQUI.endswith('conversor') else AQUI, 'GTA Brasilia'); DST = pergunta(f'Onde instalar a cópia com Brasília? [Enter = {p}]: ') or p
     DST = os.path.realpath(DST); x, y = SA.lower() + os.sep, DST.lower() + os.sep
     if x.startswith(y) or y.startswith(x) or f'{os.sep}steamapps{os.sep}' in y: raise Erro('O destino precisa ser uma pasta nova, fora do jogo original e da Steam.')
+    if os.path.exists(DST + '/models/ilha.img'): raise Erro('Essa pasta tem Brasília como ilha. Use instalar_ilha.py ou escolha outra pasta.')
     ja = os.path.exists(f'{DST}/{MARCA}') or os.path.exists(DST + '/models/brasilia.img')
     if os.path.isdir(DST) and os.listdir(DST) and not ja: raise Erro(f'A pasta {DST} já tem outros arquivos. Escolha uma pasta nova.')
     so = a.script or a.passeio
