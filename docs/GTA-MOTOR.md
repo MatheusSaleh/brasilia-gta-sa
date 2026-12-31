@@ -6,17 +6,17 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 
 | Recurso | Limite | Uso do mod |
 |---|---|---|
-| Modelos simples (atomics) | 14.000 | 8.048, com os do jogo |
-| Prédios (`CBuildingPool`) | 13.000 | 4.859 fixos e até 8.142 com as árvores: 2 × as 1.171 que cabem perto do jogador, ou as 3.283 do maior IPL de texto ao abrir |
+| Modelos simples (atomics) | 14.000 | 9.734, com os do jogo |
+| Prédios (`CBuildingPool`) | 13.000 | 6.545 fixos e até 10.632 com as árvores e os objetos: 2 × o que cabe perto do jogador, ou o maior IPL de texto ao abrir |
 | IPLs binários | 256 | 149, um por região de árvores |
 | Arquivos COL | 255 | 134 |
-| TXD | 5.000 | 1.940 |
+| TXD | 5.000 | 1.939 |
 | Instâncias por IPL de texto | 4.096 | 1.200 por arquivo |
 | Geradores de carros | 500 | menos de 20 |
 | Veículos / pedestres vivos | 110 / 140 | jogo |
 | Objetos / dummies | 350 / 2.500 | jogo |
 
-`brasilia.img` tem cerca de 264 MiB, dos quais 126 são modelos próximos, 84 são modelos distantes, 4 são árvores à distância, 39 são texturas e 10 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
+`brasilia.img` tem cerca de 570 MiB, dos quais 283 são modelos próximos, 133 são o relevo fino das fachadas (`bsd`), 97 são modelos distantes, 4 são árvores à distância, 39 são texturas e 10 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
 
 ## Distâncias
 
@@ -65,7 +65,7 @@ Os valores são os mesmos da Steam. Mudam os endereços e a precisão das consta
 
 ## Streaming de Brasília
 
-- No modo residente, `memory` e `devkit_memory` valem 409.600 KiB. Antes do fade de entrada, o script usa `REQUEST_MODEL` e `LOAD_ALL_MODELS_NOW` para os DFFs de Brasília. O streaming resolve os TXDs usados por esses modelos.
+- No modo residente, `memory` e `devkit_memory` valem 524.288 KiB. Antes do fade de entrada, o script usa `REQUEST_MODEL` e `LOAD_ALL_MODELS_NOW` para os DFFs de Brasília, menos os de relevo (`bsd*`), que carregam por distância nos dois modos. O streaming resolve os TXDs usados por esses modelos.
 - `REQUEST_MODEL` marca o modelo como `MISSION_REQUIRED`. Esses modelos ficam fora da lista de descarte consultada por `DeleteRwObjectsBehindCamera`. O limite de 12.000 em `ms_rwObjectInstances` conta instâncias RenderWare, enquanto a pré-carga lê os recursos dos modelos.
 - Os COLs seguem o fluxo regional. `CColStore::LoadCollision` remove explicitamente os arquivos fora da área necessária, mesmo com folga de memória e com o DFF correspondente residente.
 
@@ -79,6 +79,13 @@ Os valores são os mesmos da Steam. Mudam os endereços e a precisão das consta
 - **main.scm:** o código principal começa no byte 55.976. O arquivo é da Rockstar: só o alteramos na máquina do jogador.
 
 ## Armadilhas já pagas
+
+- **Textura do jogo cintilando:** muitas texturas do `gta3.img` têm um nível só. Repetidas numa fachada, cintilam ao longe. O instalador cria os mipmaps que faltam.
+- **TXD pai em cadeia:** `TxdStoreFindCB` sobe pelos pais recursivamente e o streaming pede todos, então `txdp` pode ter mais de um nível.
+- **Buraco entre células:** se um triângulo grande passa da borda da célula, o modelo distante de uma não encosta no próximo da vizinha enquanto ele carrega. Corte na borda.
+- **DFF grande sem motivo:** se cada triângulo desloca o próprio UV, vizinhos não repartem vértices e o arquivo quase dobra. `model` usa um deslocamento só por textura e modelo.
+- **Engasgo falso em teste:** `LOAD_SCENE` (03CB) para o jogo até carregar tudo em volta. Num roteiro que o repete, o FPS cai a zero sem que haja problema ao dirigir. Para medir, mova o jogador em passos pequenos e chame-o uma vez só, no começo.
+- **Céu por região:** o motor escolhe o clima pela posição em San Andreas (Los Santos, deserto, San Fierro...). Sem igualar o `timecyc`, cada parte de Brasília teria um céu.
 
 - **Pico de prédios ao abrir:** ao ler cada IPL de texto, `CIplStore::SetupRelatedIpls` carrega de uma vez todos os binários dele e só depois os remove. Por isso as árvores se dividem entre três IPLs de texto, e `validar.py` calcula o pico.
 - **Modelo do jogo com pedaço de cenário:** `vgs_palm04` traz 3 m de calçada de Las Vegas no pé. `PRATO`, em `arvores.py`, enterra esse trecho.

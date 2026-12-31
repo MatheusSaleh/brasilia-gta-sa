@@ -23,7 +23,7 @@ O instalador trabalha numa cópia: o seu GTA original não é alterado, e a cóp
 
 Como o arquivo não tem assinatura digital, o Windows pode mostrar um aviso. O código do instalador está em [conversor/instalar.py](conversor/instalar.py).
 
-O modo **residente**, padrão numa instalação nova, carrega os modelos de Brasília na tela preta ao começar um jogo e configura 400 MiB de streaming. O modo **normal** carrega os modelos conforme a câmera se move e configura 200 MiB. Para trocar de modo, rode `INSTALAR.bat` de novo e informe a mesma pasta da cópia. Pela linha de comando, use `--streaming residente` ou `--streaming normal`.
+O modo **residente**, padrão numa instalação nova, carrega os modelos de Brasília na tela preta ao começar um jogo e configura 512 MiB de streaming. O modo **normal** carrega os modelos conforme a câmera se move e configura 200 MiB. Para trocar de modo, rode `INSTALAR.bat` de novo e informe a mesma pasta da cópia. Pela linha de comando, use `--streaming residente` ou `--streaming normal`.
 
 ### Versões do jogo
 

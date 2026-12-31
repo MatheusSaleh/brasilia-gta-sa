@@ -60,11 +60,21 @@ def coletar(sc, arr):
 
 def especies(sa):
     """Id, TXD e medidas das espécies usadas, lidos do GTA de quem converte."""
-    U = struct.unpack_from; r = {}
+    r = {}
     for l in open(sa + '/data/maps/generic/vegepart.IDE', encoding='latin1'):
         c = [x.strip() for x in l.split('#')[0].split(',')]
         if len(c) == 5 and c[1].lower() in FORMAS: r[c[1].lower()] = dict(id=int(c[0]), nome=c[1])
     assert len(r) == len(FORMAS), sorted(set(FORMAS) - set(r))
+    for n, V in vertices(sa, r).items():
+        lo, hi = V[:, 2].min(), V[:, 2].max(); alto = V[V[:, 2] > lo + min(2.5, .4 * (hi - lo))]
+        # alguns modelos têm a origem no pé e outros no meio; raízes de até 1 m ficam enterradas
+        r[n].update(pe=float(lo) if lo < -1.2 else 0., alt=float(hi), raio=float(np.hypot(alto[:, 0], alto[:, 1]).max()), larg=float(np.ptp(alto[:, :2], axis=0).sum() / 4))
+    for n, h in PRATO.items(): r[n]['pe'] = h
+    assert all('raio' in e for e in r.values()); return r
+
+def vertices(sa, nomes):
+    """Vértices dos modelos citados, lidos de gta3.img só para medir."""
+    U = struct.unpack_from; r = {}
     def blocos(b, o, e):
         while o + 12 <= e:
             t, s, _ = U('<III', b, o)
@@ -76,17 +86,14 @@ def especies(sa):
         n = U('<4sI', f.read(8))[1]; ent = [struct.unpack('<IHH24s', f.read(32)) for _ in range(n)]
         for o, s, _, nome in ent:
             nome = nome.split(b'\0')[0].decode('latin1').lower()
-            if nome[-4:] != '.dff' or nome[:-4] not in r: continue
+            if nome[-4:] != '.dff' or nome[:-4] not in nomes: continue
             f.seek(o * 2048); b = f.read(s * 2048); V = []
             for t, p in blocos(b, 0, len(b)):
                 if t != 0xF: continue
                 fl, ns, _, nt, nv, _ = U('<HBBiii', b, p + 12); ns = ns or (2 if fl & 0x80 else 1 if fl & 4 else 0)
                 V.append(np.frombuffer(b, '<f4', nv * 3, p + 28 + 4 * nv * bool(fl & 8) + 8 * nv * ns + 8 * nt + 24).reshape(-1, 3))
-            V = np.concatenate(V); lo, hi = V[:, 2].min(), V[:, 2].max(); alto = V[V[:, 2] > lo + min(2.5, .4 * (hi - lo))]
-            # alguns modelos têm a origem no pé e outros no meio; raízes de até 1 m ficam enterradas
-            r[nome[:-4]].update(pe=float(lo) if lo < -1.2 else 0., alt=float(hi), raio=float(np.hypot(alto[:, 0], alto[:, 1]).max()), larg=float(np.ptp(alto[:, :2], axis=0).sum() / 4))
-    for n, h in PRATO.items(): r[n]['pe'] = h
-    assert all('raio' in e for e in r.values()); return r
+            r[nome[:-4]] = np.concatenate(V)
+    return r
 
 def folga(arv, cp, co, bx, obox, alcance=14):
     """Distância de cada tronco ao obstáculo mais próximo (prédio, muro, viaduto) com mais de 3 m de altura."""
@@ -221,8 +228,10 @@ def longe(nome, plantas, esp, org):
     P = np.array(P).reshape(-1, 3) - org; D = np.array(D).reshape(-1, 1); rgba = lambda k: np.c_[np.clip(D * k * 255, 0, 255).repeat(3, 1), np.full(len(P), 255)].round()
     return rw.dff(nome, P, np.array(U).reshape(-1, 2), rgba(LUZ_LONGE), rgba(LUZ_LONGE * .3), np.array(T, 'u2'), np.zeros(len(T), 'u2'), ['bsbarvl'])
 
-def gerar(arv, sa, cp, co, bx, obox, cell, livres):
-    """Monta tudo: arquivos do IMG, linhas do IDE, IPLs de texto (desenho distante) e IPLs binários (as árvores)."""
+def gerar(arv, sa, cp, co, bx, obox, cell, livres, objetos=(), modelos={}):
+    """Monta tudo: arquivos do IMG, linhas do IDE, IPLs de texto (desenho distante) e IPLs binários (as árvores).
+
+    objetos: (id, x, y, z do chão, giro) de modelos do jogo que vão nos mesmos IPLs; modelos: id -> nome do DFF."""
     esp = especies(sa); livre = folga(arv, cp, co, bx, obox); pl = plantar(arv, esp, livre); files, objs, cols, ipes = [], [], [], {}
     nomes = sorted({p[0] for p in pl if p[0] not in esp}); cores = [c for c in IPES if any(n[6:9] == c[:3] for n in nomes)]; files.append(('bsbarv.txd', texturas(cores)))
     for n in nomes:
@@ -237,11 +246,14 @@ def gerar(arv, sa, cp, co, bx, obox, cell, livres):
         files += [(f'bsv{tag}.dff', rw.vazio('bsv' + tag)), (f'lov{tag}.dff', longe('lov' + tag, v, esp, org))]; objs += [f'{a}, bsv{tag}, bsbarv, {TROCA}, 0', f'{b}, lov{tag}, bsbarv, 1500, 2097152']
         q = np.array([p[1:4] for p in v]) - org; regcol[(cx + 64) // 4, (cy + 64) // 4].append(rw.col3('bsv' + tag, a, q.min(0) - 8, q.max(0) + [8, 8, 20], np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None))
         longes[cx, cy] = ((a, 'bsv' + tag, org), (b, 'lov' + tag, org))
+    pe = {n: float(V[:, 2].min()) for n, V in vertices(sa, set(modelos.values())).items()}; assert not objetos or len(pe) == len(modelos), sorted(set(modelos.values()) - set(pe))
+    extras = collections.defaultdict(list)
+    for i, x, y, z, g in objetos: extras[int(x // BLOCO), int(y // BLOCO)].append((i, (x, y, z - pe[modelos[i]]), (0, 0, np.sin(g / 2), np.cos(g / 2)))); reg[int(x // BLOCO), int(y // BLOCO)]
     # as regiões se dividem entre alguns IPLs de texto: ao abrir, o motor carrega de uma vez todos os binários de cada um
     ks = sorted(reg); pais = []
     for i, parte in enumerate(np.array_split(np.arange(len(ks)), 3)):
         for j, k in enumerate(parte):
-            files.append((f'bsbarv{i}_stream{j}.ipl', rw.bnry([(num(n), (x, y, z), (0, 0, np.sin(g / 2), np.cos(g / 2))) for n, x, y, z, g in reg[ks[k]]])))
+            files.append((f'bsbarv{i}_stream{j}.ipl', rw.bnry([(num(n), (x, y, z), (0, 0, np.sin(g / 2), np.cos(g / 2))) for n, x, y, z, g in reg[ks[k]]] + extras[ks[k]])))
         l = [longes[c] for c in sorted(longes)][i::3]; pais.append('inst\n' + '\n'.join(f'{m}, {n}, 0, {o[0]:.3f}, {o[1]:.3f}, {o[2]:.3f}, 0, 0, 0, 1, {k}' for m, n, o, k in [(*a, len(l) + q) for q, (a, _) in enumerate(l)] + [(*b, -1) for _, b in l]) + '\nend\n')
     troncos = np.array([(x - .35, y - .35, z - .5, x + .35, y + .35, z + 3, 43) for x, y, z, *_ in arv])  # só para o batidas.py: a colisão de verdade é a do modelo
     print('espécies:', dict(collections.Counter(p[0] for p in pl).most_common()), f'{len(reg)} regiões, {len(cel)} células')

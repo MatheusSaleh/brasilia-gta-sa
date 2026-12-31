@@ -12,7 +12,7 @@
 
 ## 2. Conversor (`conversor/converter.py`)
 
-Leva cerca de 90 s e segue estas etapas:
+Leva cerca de 7 min, a maior parte na luz, e segue estas etapas:
 
 1. Corrige o relevo das pistas (`relevo.py`, abaixo), apoia os prédios no terreno (`embasamento.py`, abaixo), aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
 2. Calcula a luz do dia e da noite por vértice. `BRILHO = .5` compensa o pós-processamento do GTA.
@@ -20,6 +20,7 @@ Leva cerca de 90 s e segue estas etapas:
 4. Reparte tudo em **células de 128 m**. Cada célula vira:
    - `bsbXXYY`: modelo próximo (HD), com distância de desenho de 299 m e com a colisão;
    - `lodXXYY`: modelo distante, visível até 1500 m, com objetos maiores que 5 m e as carrocerias e cabines dos carros estáticos;
+   - `bsdXXYY`: relevo fino das fachadas, visível até 160 m;
    - `bsaXXYY`: partes transparentes;
    - `lovXXYY`: árvores vistas de longe (veja "Árvores", abaixo).
 5. Texturas usadas em 6 células ou mais vão para `bsbcom.txd`. As outras ficam no TXD da célula, que tem `bsbcom` como pai (`txdp`).
@@ -70,6 +71,20 @@ O Supremo Motorista sobe cada prédio reto pela altura de um ponto só, então e
 
 O lado alto continua enterrado na ladeira, como no original. Prédio reto novo precisa entrar em `CHEIOS`; se faltar, `diagnostico.py` acusa.
 
+### Prédios no padrão do GTA (`area.py`, `materiais.py`, `fachadas.py`, `luz.py`)
+
+Vale dentro dos retângulos de `materiais.AREAS`, hoje o mapa todo. Para iterar rápido, reduza `AREAS` a uma quadra; não envie essa redução.
+
+- **Nomes:** o exportador dá nome estável aos materiais (`road`, `walk`, `kit.parking`...). `materiais.MATERIAL` liga cada nome a textura, cor e pintura por cima. O que não tem regra continua como antes.
+- **Prédios:** `materiais.gerado` reconhece o prédio pelo `path`. A casca lisa sai só do visual e `fachadas.py` a refaz a partir da caixa. **A colisão continua a original**; só os volumes do telhado ganham caixas (`cidade/telhados`). Cada quadro diz em que níveis entra.
+- **Outras paredes:** `materiais.estilo` dá um estilo (`fachadas.ESTILOS`) a torres, hotéis, escolas, quartéis e casas de qualquer planta. `retangulos` transforma a casca em paredes retas e `fachada` veste cada uma, a partir da altura do terreno. `cobertura` põe casa de máquinas e antenas nas lajes.
+- **Três modelos por célula:** `lodXXYY` (até 1.500 m), `bsbXXYY` (até 299 m) e `bsdXXYY` (até 160 m), só com o relevo fino: recuo das janelas, peitoris, brises e aparelhos de ar. O `bsd` se soma ao `bsb`; não o substitui.
+- **Limite do mapa:** `Area.encosta` põe uma serra para fora do limite, no lugar do paredão liso. A colisão continua a parede vertical.
+- **Chão:** os triângulos são cortados na borda das células de 128 m, para o próximo de uma encostar no distante da vizinha, e divididos até 5 m perto de prédio e árvore (6,5 m na grama), 9 m perto de poste e 22 m no resto. O meio-fio é só visual.
+- **Luz:** `luz.oclusao` marca a cidade em voxels de 0,5 m e conta quanto céu cada vértice vê, em ladrilhos de 256 m e até 8 processos. À noite somam-se as janelas acesas e as lâmpadas.
+- **Objetos do jogo** (lixeiras, bancos, orelhões): citados pelo id em `area.OBJETOS`, nos mesmos IPLs binários das árvores.
+- **Texturas do jogo:** o conversor grava um `bsbgta.txd` vazio e a lista em `info['texturas']`. O instalador preenche o TXD (veja abaixo). A cadeia de pais é `bsbxXXYY → bsbcom → bsbgta`.
+
 ### Rotas (`rotas.py`)
 
 Lê `roads` e gera nós de carro e de pedestre em 64 arquivos. A altura vem da superfície de asfalto mais alta no ponto, então ruas sob viadutos precisam de atenção. O Eixo Monumental é de mão única em cada pista.
@@ -79,7 +94,7 @@ Lê `roads` e gera nós de carro e de pedestre em 64 arquivos. A altura vem da s
 1. Acha o GTA e confere, **em memória**, se script, textos e executável são compatíveis. Só depois grava algo.
 2. Copia o jogo. A pasta fica marcada com `brasilia-mod.json`, o que permite reinstalar por cima.
 3. Tira de `gta.dat` e dos IMG os modelos, colisões, posições e rotas das regiões de San Andreas. Os arquivos `generic`, `interior` e `leveldes` ficam: vegetação e objetos do jogo continuam disponíveis.
-4. Aplica mapa, água, horizonte (`timecyc`) e memória de streaming (`stream.ini`).
+4. Aplica mapa, água, céu e horizonte (`timecyc`) e memória de streaming (`stream.ini`). Monta o `bsbgta.txd` com texturas do `gta3.img` do jogador, cria os mipmaps que faltam e o põe no fim do `brasilia.img` da cópia. Se faltar alguma textura, para antes de gravar. O céu dos climas de sol (`CEU`) é o mesmo em todas as regiões do mapa.
 5. Troca o começo do `main.scm`: CJ vestido na Esplanada, sem missões, cidades liberadas. No modo residente, pede os modelos do `brasilia.ide` em lotes de 64 ainda na tela preta. O script continua ativo durante a partida e mantém os modelos pedidos.
 6. Remenda o executável da cópia para usar pasta de usuário própria, corrigir o mouse e ampliar as distâncias de população. Quando o conjunto de assinaturas de população confere, também ajusta `popcycle.dat` e o número de modelos de veículos em `stream.ini`.
 
