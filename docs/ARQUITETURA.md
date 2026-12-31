@@ -12,15 +12,16 @@
 
 ## 2. Conversor (`conversor/converter.py`)
 
-Leva cerca de 50 s e segue estas etapas:
+Leva cerca de 90 s e segue estas etapas:
 
 1. Corrige o relevo das pistas (`relevo.py`, abaixo), apoia os prédios no terreno (`embasamento.py`, abaixo), aplica as matrizes e troca os eixos. Guarda triângulos visuais, triângulos de colisão e caixas.
 2. Calcula a luz do dia e da noite por vértice. `BRILHO = .5` compensa o pós-processamento do GTA.
 3. Divide triângulos com aresta maior que 90 m.
 4. Reparte tudo em **células de 128 m**. Cada célula vira:
    - `bsbXXYY`: modelo próximo (HD), com distância de desenho de 299 m e com a colisão;
-   - `lodXXYY`: modelo distante, visível até 1500 m, com objetos maiores que 5 m, árvores e as carrocerias e cabines dos carros estáticos;
-   - `bsaXXYY`: partes transparentes.
+   - `lodXXYY`: modelo distante, visível até 1500 m, com objetos maiores que 5 m e as carrocerias e cabines dos carros estáticos;
+   - `bsaXXYY`: partes transparentes;
+   - `lovXXYY`: árvores vistas de longe (veja "Árvores", abaixo).
 5. Texturas usadas em 6 células ou mais vão para `bsbcom.txd`. As outras ficam no TXD da célula, que tem `bsbcom` como pai (`txdp`).
 6. Gera radar (`radar.py`) e rotas (`rotas.py`) e grava `brasilia.img`.
 
@@ -40,6 +41,21 @@ Leva cerca de 50 s e segue estas etapas:
 O Supremo Motorista sobe cada peça de viaduto (rampas, tabuleiro, faixas, guarda-corpos) pela altura de um ponto só, e em ladeira elas não se encontravam: havia paredes de até 2,1 m na pista. `relevo.py` põe as 12 peças de cada viaduto sobre uma base única, que liga a pista de um lado à do outro, e desvira as faixas que vinham de cabeça para baixo. O perfil da lombada continua o mesmo.
 
 Ele também refaz a descida no leste do Eixo Monumental, entre o fim da praça (`x = 1302`) e a via do lago (`x = 1368`): a mesma queda, agora com inclinação constante no meio. Chão, pista, árvores e postes descem juntos. As medidas dos viadutos estão copiadas de `EIXAO`, em `layout.ts`: se mudarem lá, mude aqui.
+
+### Árvores (`arvores.py`)
+
+`coletar` tira da cena as árvores, as palmeiras e o buriti do Supremo Motorista e guarda só posição, tamanho e tipo. No lugar entram:
+
+| Planta | Modelo |
+|---|---|
+| verdes, palmeiras e buriti | 13 modelos de `vegepart.ide`, citados pelo id. O arquivo do jogo não é copiado: o conversor só lê as medidas dos DFF no GTA de quem converte |
+| ipês | `bsbipe<cor><a ou b>`, com forma e textura próprias (`bsbarv.txd`) e as cores de `props.ts` do Supremo Motorista |
+
+- **Espécie:** `PESOS` diz o que nasce em cada lugar: copa larga em fileira ou perto de prédio, mata no Parque da Cidade e na UnB, árvore rala e arbusto no cerrado. Palmeira só onde já havia no original e nos retângulos de `PALMEIRAS` (Itamaraty, Esplanada e orla). A semente é fixa. `folga` mede a distância ao prédio mais próximo e impede copa atravessando parede.
+- **Posições:** um IPL binário por região de 384 m (`bsbarvN_streamM.ipl`), dentro de `brasilia.img`. O motor só carrega as regiões perto do jogador. Os IPLs de texto `bsbarv0` a `bsbarv2` são os pais deles.
+- **De perto:** o modelo do jogo aparece até 299 m. O instalador muda essa distância em `vegepart.IDE`, na cópia, só para as espécies usadas (`info['arvores']`).
+- **De longe:** `lovXXYY` desenha cada árvore da célula em dois planos cruzados, com textura desenhada pelo conversor, até 1500 m. Ele é o LOD de `bsvXXYY`, um modelo vazio visível até `TROCA` (150 m): enquanto o vazio está na tela, o motor esconde os planos.
+- **Colisão:** é a dos próprios modelos (`vegepart.col`, do jogo). Os ipês têm uma caixa no tronco. Em `colisao.npz`, os troncos entram como caixas `cidade/arvores`, só para o registrador de batidas.
 
 ### Embasamento (`embasamento.py`)
 

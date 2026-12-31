@@ -29,12 +29,15 @@ def dff(name, pos, uv, day, night, tris, tmat, mats):
 
 def _dxt(im, fmt):
     b = io.BytesIO(); im.save(b, 'DDS', pixel_format=fmt); return b.getvalue()[128:]
-def tex_native(name, im, alpha):
-    """Textura d3d9 com mipmaps."""
-    im = im.convert('RGBA'); fmt = 'DXT5' if alpha else 'DXT1'; w, h = im.size; lv = []
+def tex_native(name, im, alpha, corte=False):
+    """Textura d3d9 com mipmaps. corte: alfa tudo ou nada, com a mesma área coberta em todos os níveis (folhagem)."""
+    im = im.convert('RGBA'); fmt = 'DXT5' if alpha else 'DXT1'; w, h = im.size; lv = []; cobre = (np.array(im)[..., 3] > 127).mean()
     while True:
         a = im.resize((w, h), Image.BOX if lv else Image.LANCZOS)
         if not alpha: a.putalpha(255)
+        if corte:
+            q = np.array(im.getchannel('A').resize((w, h), Image.BOX)); a = im.convert('RGB').resize((w, h), Image.BOX)
+            a.putalpha(Image.fromarray(np.where(q >= max(1, np.quantile(q, 1 - cobre)), 255, 0).astype('u1')))
         d = _dxt(a, fmt); lv.append(S('<I', len(d)) + d)
         if min(w, h) <= 4: break
         w //= 2; h //= 2
@@ -66,6 +69,14 @@ def col3(name, mid, lo, hi, boxes, verts, faces, fsurf):
         of = base + len(body); f = np.zeros(len(faces), [('v', '<u2', 3), ('m', 'u1'), ('l', 'u1')]); f['v'] = faces; f['m'] = fsurf; f['l'] = 0xFF; body += f.tobytes()
     h = S('<22sH', name.encode()[:21], mid) + S('<10f', *lo, *hi, *c, r) + S('<HHHBBI6I', 0, len(boxes), len(faces), 0, 0, flags, 0, ob, 0, ov, of, 0) + S('<3I', 0, 0, 0)
     d = h + body; return b'COL3' + S('<I', len(d)) + d
+
+def vazio(name):
+    """DFF com um triângulo que não se vê, para objetos que só têm colisão ou só servem de par a um LOD."""
+    return dff(name, np.array([[0, 0, 0], [.01, 0, 0], [0, .01, 0]]), np.zeros((3, 2)), np.zeros((3, 4)), np.zeros((3, 4)), np.array([[0, 1, 2]], 'u2'), np.zeros(1, 'u2'), [None])
+def bnry(insts):
+    """IPL binário, que o motor carrega e descarrega conforme a posição. insts: (id, (x, y, z), quatérnio (x, y, z, w)), sem LOD."""
+    b = b''.join(S('<7f3i', *p, *(max(-1., min(1., v)) for v in q), i, 0, -1) for i, p, q in insts)
+    return S('<4s6I12I', b'bnry', len(insts), 0, 0, 0, 0, 0, 76, len(b), *[0] * 10) + b
 
 def write_img(path, files):
     pos = (8 + 32 * len(files) + 2047) // 2048; d = b''

@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw, embasamento, relevo
+import rw, embasamento, relevo, arvores
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -19,6 +19,7 @@ avg = {i: np.array(im.resize((1, 1), Image.BOX))[0, 0, :3] / 255 for i, im in im
 talpha = {i: im.getextrema()[3][0] < 250 for i, im in imgs.items()}
 relevo.aplicar(sc, chunks, arr)  # degraus dos viadutos e ladeira leste
 embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
+arv = arvores.coletar(sc, arr)  # saem da malha: viram árvores do jogo e ipês próprios
 W = [[] for _ in range(9)]; boxes = []; cols = []; obox = []; skipped = collections.Counter(); oid = 0
 for m in sc['meshes']:
     n, k, cnt = m['n'], m['ni'], m['count']; o = m['off']; c = m['chunk']
@@ -77,7 +78,6 @@ for m in sc['meshes']:
         big = size[inst] > 64; ce = np.where(big[:, None], t.mean(1), mid[inst])
         dec = (abs(mt['offset']) > 0)
         distante = size[inst] > 5
-        if top == 'arvores': distante[:] = True  # também inclui troncos e copas menores
         if '/carros-parados/' in m['path']:
             # A malha tem quatro caixas: carroceria e cabine primeiro, eixos por último.
             distante = np.tile(a // 3 + np.arange(nt) < 24, cnt)
@@ -178,7 +178,7 @@ for c in cells:
         nm = name + ('' if i == 0 else 'abcdef'[i - 1]); 
         if i: mid = next(free)
         if q is None:  # só colisão: triângulo invisível mínimo
-            b = rw.dff(nm, np.array([[0, 0, 0], [.01, 0, 0], [0, .01, 0]]), np.zeros((3, 2)), np.zeros((3, 4)), np.zeros((3, 4)), np.array([[0, 1, 2]], 'u2'), np.zeros(1, 'u2'), [None]); k = 1
+            b = rw.vazio(nm); k = 1
         else: b, k = model(nm, q, org, False)
         st['tris'] += k; st['MB'] += len(b) / 1e6; mx['tris'] = max(mx['tris'], k); files.append((nm + '.dff', b)); objs.append(f'{mid}, {nm}, {tx}, 299, 0')
         if i == 0:
@@ -195,6 +195,8 @@ for c in cells:
     if len(al):
         nm = 'bsa' + tag; aid = next(free); b, k = model(nm, al, org, False); files.append((nm + '.dff', b)); objs.append(f'{aid}, {nm}, {tx}, 299, 4')
         q = P[al].reshape(-1, 3) - org; colf[f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col'].append(rw.col3(nm, aid, q.min(0) - .1, q.max(0) + .1, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)); insts.append((aid, nm, org, None)); st['alfa'] += k
+veg = arvores.gerar(arv, SA, cp, co, bx, np.array(obox), CELL, free); files += veg['files']; objs += veg['objs']
+for (a, b), v in veg['regcol'].items(): colf.setdefault(f'bsb_{a:02d}{b:02d}.col', []).extend(v)
 files += [(n, b''.join(v)) for n, v in colf.items()]
 # garagens e vagas viram geradores de carros
 def top_z(x, y, zmax=1e9):
@@ -220,11 +222,12 @@ for a in range(0, len(insts), 1200):
     txt = 'inst\n' + '\n'.join(f'{i}, {n}, 0, {o[0]:.3f}, {o[1]:.3f}, {o[2]:.3f}, 0, 0, 0, 1, {l}' for i, n, o, l in hd + ld) + '\nend\n'
     if a == 0: txt += 'cars\n' + '\n'.join(f'{x:.3f}, {y:.3f}, {z:.3f}, {h:.4f}, {i}, -1, -1, 1, 0, 0, 0, 10000' for x, y, z, h, i in cars) + '\nend\n'
     open(OUT + f'maps/brasilia{nipl}.ipl', 'w').write(txt); nipl += 1
+for i, t in enumerate(veg['pais']): open(OUT + f'maps/bsbarv{i}.ipl', 'w').write(t)
 import radar, rotas
 p, s, o = (np.concatenate(a) for a in zip(*col_artefato))
-np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=bx, o=o, ob=on[len(co):], nomes=nomes)
+np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=np.concatenate([bx, veg['troncos']]), o=o, ob=np.r_[on[len(co):], np.full(len(veg['troncos']), len(nomes))], nomes=np.r_[nomes, ['cidade/arvores']])
 im = radar.draw(); im.save(R + '/build/mapa.png'); files += radar.tiles(im) + rotas.gerar()
 rw.write_img(OUT + 'brasilia.img', files)
-spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf))
+spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA)
 json.dump(info, open(OUT + 'info.json', 'w'), indent=1)
 print(info | {'drop': len(drop)}, dict(st), dict(mx), f'img {os.path.getsize(OUT+"brasilia.img")/1e6:.0f} MB; {time.time()-t0:.0f}s'); print('maiores', sorted(((len(b) // 1024, n) for n, b in files), reverse=True)[:5])

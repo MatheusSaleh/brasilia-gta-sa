@@ -18,7 +18,7 @@ tex = {}
 for n in B[1]:
     if n.endswith('.txd'):
         b = get(B, n); tex[n[:-4]] = {d[8:40].split(b'\0')[0].decode() for p, d in walk(b, 0, len(b)) if p == (0x16, 0x15, 1)}
-atom = 0; objs = {}; par = {}; ids = collections.Counter()
+atom = 0; objs = {}; vista = {}; par = {}; ids = collections.Counter()
 for l in open(D + '/data/gta.dat', encoding='latin1').read().splitlines() + ['IDE data/default.ide', 'IDE data/vehicles.ide', 'IDE data/peds.ide']:
     if not l.startswith('IDE '): continue
     s = None
@@ -29,6 +29,7 @@ for l in open(D + '/data/gta.dat', encoding='latin1').read().splitlines() + ['ID
         elif q:
             c = [x.strip() for x in q.split(',')]
             if s in ('objs', 'tobj', 'anim', 'cars', 'peds', 'weap', 'hier'): ids[int(c[0])] += 1; atom += s == 'objs'
+            if s == 'objs': vista[int(c[0])] = float(c[3])
             if 'brasilia' in l and s == 'objs': objs[int(c[0])] = c
             if 'brasilia' in l and s == 'txdp': par[c[0]] = c[1]
 err += [f'id repetido {k}' for k, v in ids.items() if v > 1][:5]
@@ -63,15 +64,32 @@ for n in B[1]:
                     planos += not (y * w - z * v or z * u - x * w or x * v - y * u)
             o += 8 + s
 if planos: err.append(('planos invisíveis na colisão', planos))
-inst = 0; lods = set()
+inst = 0; fixos = {}
 for f in sorted(os.listdir(D + '/data/maps')):
-    if re.fullmatch(r'brasilia\d+\.ipl', f):
-        L = open(D + '/data/maps/' + f).read().split('inst\n')[1].split('\nend')[0].split('\n'); inst += len(L)
+    if re.fullmatch(r'(brasilia|bsbarv)\d+\.ipl', f):
+        L = open(D + '/data/maps/' + f).read().split('inst\n')[1].split('\nend')[0].split('\n'); inst += len(L); fixos[f[:-4]] = len(L)
         if len(L) > 4096: err.append((f, 'instâncias demais'))
         for q in L:
             c = [x.strip() for x in q.split(',')]; k = int(c[10])
             if objs[int(c[0])][1] != c[1]: err.append(('ipl', q))
-            if k >= 0 and not L[k].split(',')[1].strip().startswith('lod'): err.append(('lod', q))
-            if not c[1].startswith('lod') and col.get(int(c[0])) != c[1]: err.append(('sem COL', c[1]))
+            if k >= 0 and not L[k].split(',')[1].strip().startswith(('lod', 'lov')): err.append(('lod', q))
+            if not c[1].startswith(('lod', 'lov')) and col.get(int(c[0])) != c[1]: err.append(('sem COL', c[1]))
+# árvores: IPLs binários, que o motor carrega quando o jogador entra no retângulo da região, alargado em 350 m (vista > 150 m)
+reg = []
+for n in B[1]:
+    if n.endswith('.ipl'):
+        b = get(B, n); t, q, *z = U('<4s6I12I', b); pai = n.split('_stream')[0]; ok = t == b'bnry' and not any(z[:5]) and z[5] == 76 and z[6] == q * 40 and 76 + q * 40 <= len(b)
+        if not ok or pai not in fixos or len(n) > 21: err.append((n, 'IPL binário')); continue  # o nome, sem .ipl, cabe em 17 letras
+        I_ = [U('<7f3i', b, 76 + 40 * k) for k in range(q)]
+        for v in I_:
+            if not 150 < vista.get(v[7], 0) < 300 or v[9] != -1 or abs(sum(k * k for k in v[3:7]) - 1) > 1e-3 or max(map(abs, v[:2])) > 3000: err.append((n, 'árvore', v)); break
+        reg.append((pai, q, min(v[0] for v in I_) - 350, min(v[1] for v in I_) - 350, max(v[0] for v in I_) + 350, max(v[1] for v in I_) + 350))
+arv = sum(r[1] for r in reg); junto = lambda x, y: sum(q for _, q, a, b, c, d in reg if a <= x <= c and b <= y <= d)
+perto = max((junto(x, y) for x in range(-3000, 3001, 50) for y in range(-3000, 3001, 50)), default=0)
+abre = max(sum(r[1] for r in reg if r[0] == p) for p in fixos)  # ao abrir, os binários de cada IPL de texto entram juntos
+pico = inst + max(2 * perto, abre)  # 2 regiões: a do jogador e a de destino num teletransporte
+if pico >= 12000: err.append(('prédios demais', pico))
+if not 7500 < arv < 10000: err.append(('número de árvores', arv))
+if len(reg) > 254: err.append(('IPLs binários demais', len(reg)))
 nc = sum(n.endswith('.col') for i in (B, G, I) for n in i[1]); nt = sum(n.endswith('.txd') for i in (B, G, I) for n in i[1])
-print(f'atômicos {atom}/14000, prédios {inst}/13000, COL {nc}/255, TXD {nt}/5000, modelos Brasília {len(objs)}'); print('ERROS', len(err), err[:8]); sys.exit(bool(err))
+print(f'atômicos {atom}/14000, prédios fixos {inst}, com árvores até {pico}/13000 (perto do jogador {inst + perto}), IPL binário {len(reg)}/254 com {arv} árvores, COL {nc}/255, TXD {nt}/5000, modelos Brasília {len(objs)}'); print('ERROS', len(err), err[:8]); sys.exit(bool(err))
