@@ -48,8 +48,15 @@ def mapa():
         if l.startswith('IPL ') and first: out.append('IDE DATA\\MAPS\\brasilia.IDE'); first = False
         out.append(l)
         if l.startswith('IMG ') and 'CUTSCENE' in l: out.append('IMG MODELS\\BRASILIA.IMG')
-    out += [f'IPL DATA\\MAPS\\brasilia{i}.IPL' for i in range(info['nipl'])]; wr('data/gta.dat', '\n'.join(out) + '\n')
+    out += [f'IPL DATA\\MAPS\\{f}' for f in sorted(os.listdir(MOD + 'maps')) if f.endswith('.ipl')]; wr('data/gta.dat', '\n'.join(out) + '\n')
     for f in os.listdir(MOD + 'maps'): shutil.copy(MOD + 'maps/' + f, f'{DST}/data/maps/{f}')
+    # as árvores do jogo somem a 150 m: na cópia, as usadas em Brasília vão até onde começa o desenho distante
+    usadas = set(info['arvores']); veg = []
+    for l in rd('data/maps/generic/vegepart.IDE').splitlines():
+        c = l.split(',')
+        if len(c) == 5 and c[0].strip().isdigit() and int(c[0]) in usadas: c[3] = f' {info["vista"]}'; l = ','.join(c)
+        veg.append(l)
+    wr('data/maps/generic/vegepart.IDE', '\n'.join(veg) + '\n')
     # 2) diretórios dos IMG: tira modelos, colisões, texturas, IPLs e rotas de San Andreas
     def ide(p):
         s = None; r = []
@@ -118,7 +125,7 @@ def configuracao_populacao(streaming, remendada, so_script):
 
 def pre_carregar_modelos():
     """Pede os DFFs do IDE em lotes. O script principal fica ativo e nunca os libera."""
-    ids = []
+    ids = list(info['arvores'])
     with open(MOD + 'maps/brasilia.ide', encoding='latin1') as f:
         objetos = False
         for linha in f:

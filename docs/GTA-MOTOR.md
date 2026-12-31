@@ -6,16 +6,17 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 
 | Recurso | Limite | Uso do mod |
 |---|---|---|
-| Modelos simples (atomics) | 14.000 | 6.158, com os do jogo |
-| Prédios (`CBuildingPool`) | 13.000 | 2.973, só os de Brasília |
-| Arquivos COL | 255 | 133 |
-| TXD | 5.000 | 1.939 |
+| Modelos simples (atomics) | 14.000 | 8.048, com os do jogo |
+| Prédios (`CBuildingPool`) | 13.000 | 4.859 fixos e até 8.142 com as árvores: 2 × as 1.171 que cabem perto do jogador, ou as 3.283 do maior IPL de texto ao abrir |
+| IPLs binários | 256 | 149, um por região de árvores |
+| Arquivos COL | 255 | 134 |
+| TXD | 5.000 | 1.940 |
 | Instâncias por IPL de texto | 4.096 | 1.200 por arquivo |
 | Geradores de carros | 500 | menos de 20 |
 | Veículos / pedestres vivos | 110 / 140 | jogo |
 | Objetos / dummies | 350 / 2.500 | jogo |
 
-`brasilia.img` tem cerca de 296 MiB, dos quais 143 são modelos próximos, 103 são modelos distantes, 39 são texturas e 11 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
+`brasilia.img` tem cerca de 264 MiB, dos quais 126 são modelos próximos, 84 são modelos distantes, 4 são árvores à distância, 39 são texturas e 10 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
 
 ## Distâncias
 
@@ -23,7 +24,7 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 - No executável original, pedestres nascem **à vista** entre 42,5 e 50,5 m do jogador, e fora da vista entre 15 e 25 m. O multiplicador de velocidade vai até 1,5 com o carro rápido (`CPopulation::PedCreationDistMultiplier`, `0x6116C0` na 1.0).
 - Carros de vaga (`cars` do IPL) aparecem a cerca de 160 m.
 - `TheCamera.m_fGenerationDistMultiplier` multiplica as distâncias de pedestres, carros de vaga e o nível de detalhe dos veículos.
-- O IDE de Brasília usa 299 m para os modelos próximos. A distância é medida a partir da origem da célula, por isso o modelo distante inclui árvores e carros estáticos.
+- O IDE de Brasília usa 299 m para os modelos próximos. A distância é medida a partir da origem da célula, por isso o modelo distante inclui os carros estáticos.
 
 ### Trânsito e pedestres na Steam
 
@@ -72,12 +73,15 @@ Os valores são os mesmos da Steam. Mudam os endereços e a precisão das consta
 
 - **DFF/TXD:** RenderWare `0x1803FFFF`. Cores da noite na extensão `0x253F2F9`. Texturas DXT1/DXT5.
 - **COL3:** os deslocamentos contam a partir do byte 4 do bloco. Acima de 80 faces, exige grupos de faces. Coordenadas em 1/128 m.
+- **IPL binário (`bnry`):** cabeçalho de 0x4C bytes, com o número de instâncias no byte 4 e o início delas no 0x1C, e 40 bytes por instância: posição, quatérnio, id, interior/flags e LOD. O nome precisa ser `<IPL de texto>_streamN.ipl`. O limite é de 256 IPLs, porque o índice cabe em um byte.
 - **IMG:** `VER2`, com setores de 2.048 bytes.
 - **nodesN.dat:** 64 áreas de 750 m. Cada trecho aponta para o nó de endereço menor.
 - **main.scm:** o código principal começa no byte 55.976. O arquivo é da Rockstar: só o alteramos na máquina do jogador.
 
 ## Armadilhas já pagas
 
+- **Pico de prédios ao abrir:** ao ler cada IPL de texto, `CIplStore::SetupRelatedIpls` carrega de uma vez todos os binários dele e só depois os remove. Por isso as árvores se dividem entre três IPLs de texto, e `validar.py` calcula o pico.
+- **Modelo do jogo com pedaço de cenário:** `vgs_palm04` traz 3 m de calçada de Las Vegas no pé. `PRATO`, em `arvores.py`, enterra esse trecho.
 - **Mouse morto fora do menu (corrigido na 0.1.1):** em tela cheia, o jogo destrói e recria o mouse do DirectInput ao trocar entre menu e rua, e o registro novo se perde. O remendo pula os três trechos. Recriar em modo não exclusivo **não** resolve.
 - **Erro C0000135 ao abrir:** falta `xinput1_3.dll`. O instalador a extrai dos redistribuíveis da Steam.
 - **Jogo parado em ~22 MB ao abrir:** é a janela "Device Selection" esperando resposta.
