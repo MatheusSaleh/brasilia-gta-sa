@@ -5,7 +5,7 @@ Coordenadas no sistema do GTA (x leste, y norte, z altura). Não altera nada.
 """
 import collections, json, os, sys
 import numpy as np
-AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI); import rotas, relevo, embasamento as emb
+AQUI = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, AQUI); import rotas, relevo, embasamento as emb, mobiliario as mob
 FIM = '# triângulos visuais enormes'  # o converter até aqui só lê e transforma a geometria
 
 def carrega(sa):
@@ -86,6 +86,23 @@ def perfis_corrigidos(h):
         print(f'   {nome}: até {inclinacao:.1%} de inclinação, {lacunas} amostras sem asfalto')
     return falhas
 
+def mobiliario(p, s, nomes, origens, h, g):
+    """Postes e semáforos no chão, fora da pista e com o braço sobre ela; ruas com luz do começo ao fim."""
+    d = json.load(open(rotas.R + '/build/mobiliario.json', encoding='utf-8')); chao = emb.chao(p[np.char.startswith(nomes, 'cidade/chao')[origens]]); pista = emb.chao(p[s == 1]); ruins = collections.defaultdict(list); luz = []
+    for m, x, y, z, i, j in d['lampadas'] + d['semaforos']:
+        v = chao(x, y); onde = (m, round(x), round(y))
+        if v is None or abs(v - z) > .3 and abs((h(x, y) or -99) - z) > .3: ruins['fora do chão'].append(onde)
+        if pista(x, y) is not None: ruins['no meio da pista'].append(onde)
+    for m, x, y, z, i, j in d['lampadas']:
+        a = mob.LUZ[m][0]; luz.append((x + i * a, y + j * a))
+        if pista(x + i * (a + 1), y + j * (a + 1)) is None: ruins['braço fora da pista'].append((m, round(x), round(y)))
+    luz = np.array(luz); total = escuro = 0
+    for a, b, w in mob.ruas(g['sc']):
+        c = np.linalg.norm(b - a)
+        for t in np.arange(8, c - 8, 4.): total += 1; escuro += np.hypot(*(luz - a - (b - a) * t / c).T).min() > mob.ALCANCE + 4
+    for k, v in ruins.items(): print(f'   {k}: {len(v)}, como {v[:4]}')
+    print(f'   {len(luz)} lâmpadas; {escuro / total:.1%} das ruas a mais de {mob.ALCANCE + 4:.0f} m de uma'); return len(ruins['fora do chão']) + len(ruins['no meio da pista']) + max(0, len(ruins['braço fora da pista']) - 10), escuro / total
+
 def acessos_marcos(p, nomes, origens, enderecos):
     """Filtro conservador em planta. Nenhuma face nova deve cobrir o ponto de chegada."""
     t = p[np.char.startswith(nomes, 'cidade/marcos/')[origens]]
@@ -151,7 +168,7 @@ def main():
         p = dados['p'].astype('f8')
         congresso = g['monumentos'].centros['Congresso Nacional']
         acessos = acessos_marcos(p, dados['nomes'], dados['o'], g['sc']['addresses'])
-        rampa = rampa_congresso(p, dados['nomes'], dados['o'], congresso)
+        rampa = rampa_congresso(p, dados['nomes'], dados['o'], congresso); piso, nomes, origens = dados['s'], dados['nomes'], dados['o']
     e = np.round((p[:, 1:] - p[:, :1]) * 128).astype('i8')
     planos = int((np.cross(e[:, 0], e[:, 1]) == 0).all(axis=1).sum())
     print('\n5) PERFIS: continuidade do asfalto na ladeira leste e nos quatro viadutos')
@@ -159,7 +176,10 @@ def main():
     print('\n6) MARCOS: rampa do Congresso e folga de 1 × 1 m nos endereços de missão')
     print('   Rampa:', 'piso contínuo' if rampa else 'FALHA no acesso à laje')
     print('   Endereços com possível obstáculo:', acessos)
+    print('\n7) MOBILIÁRIO: postes e semáforos no chão, com o braço para a pista, e ruas iluminadas')
+    soltos, escuro = mobiliario(p, piso, nomes, origens, h, g)
     print(f'\nRESUMO postes fora do lugar: {n}; objetos flutuando: {m}; degraus na pista: {nd}; '
-          f'ladeiras bruscas: {nl}; faces sem área: {planos}; perfis com falha: {perfis}')
-    return bool(n or m or nd or nl or planos or perfis or acessos or not rampa)
+          f'ladeiras bruscas: {nl}; faces sem área: {planos}; perfis com falha: {perfis}; '
+          f'mobiliário fora do lugar: {soltos}; ruas no escuro: {escuro:.1%}')
+    return bool(n or m or nd or nl or planos or perfis or acessos or not rampa or soltos or escuro > .03)
 if __name__ == '__main__': sys.exit(main())

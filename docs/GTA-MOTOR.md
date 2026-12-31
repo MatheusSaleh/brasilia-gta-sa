@@ -6,18 +6,21 @@ Os endereços abaixo são do **executável 1.0**, como no [gta-reversed](https:/
 
 | Recurso | Limite | Uso do mod |
 |---|---|---|
-| Modelos simples (atomics) | 14.000 | 11.164, com os do jogo |
-| Prédios (`CBuildingPool`) | 13.000 | 7.974 fixos e até 12.061 com as árvores, os objetos e os carros parados: 2 × o que cabe perto do jogador, ou o maior IPL de texto ao abrir |
-| IPLs binários | 256 | 230: 149 regiões de árvores e 81 de carros parados |
-| Arquivos COL | 255 | 135 |
-| TXD | 5.000 | 1.940 |
-| Instâncias por IPL de texto | 4.096 | até 1.437 por arquivo |
-| Geradores de carros | 500 | até 465 carregados ao mesmo tempo, de 5.429 |
+| Modelos simples (atomics) | 14.000 | 11.264, com os do jogo |
+| Prédios (`CBuildingPool`) | 13.000 | 7.990 fixos e até 11.525 com as árvores e os carros parados: 2 × o que cabe perto do jogador, ou o maior IPL de texto ao abrir |
+| IPLs binários | 256 | 232: 149 regiões de árvores e objetos e 83 de carros parados |
+| Arquivos COL | 255 | 136 |
+| TXD | 5.000 | 1.978 |
+| Instâncias por IPL de texto | 4.096 | até 1.742 por arquivo |
+| Geradores de carros | 500 | até 440 carregados ao mesmo tempo, de 5.426 |
 | Veículos vivos | 110 | até 38 parados e 64 do trânsito |
 | Pedestres vivos | 140 | jogo |
-| Objetos / dummies | 350 / 2.500 | jogo |
+| Objetos / dummies | 350 / 2.500 | até 30 objetos a menos de 80 m do jogador e 1.870 dummies |
+| Parâmetros diferentes no `object.dat` | 160 | 158, com os do jogo |
+| Brilhos na tela (*coronas*) | 64 | até 24 de postes e semáforos; o resto é dos faróis |
+| Memória no modo residente | 512 MiB | 365 |
 
-`brasilia.img` tem cerca de 509 MiB depois de instalado, dos quais 222 são modelos próximos, 133 são o relevo fino das fachadas (`bsd`), 65 são modelos distantes, 30 são carros parados à distância (`loc`, montados na instalação), 4 são árvores à distância, 41 são texturas e 10 são colisões. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
+`brasilia.img` tem cerca de 538 MiB depois de instalado, dos quais 251 são modelos próximos, 132 são o relevo fino das fachadas (`bsd`), 67 são modelos distantes, 30 são carros parados à distância (`loc`, montados na instalação), 4 são árvores à distância, 43 são texturas e 10 são colisões. No modo residente ficam na memória os próximos, os distantes, as árvores e as texturas. Dividir mais o chão pesa ali: com triângulos de 5,5 m perto dos postes e o modelo distante também dividido, eram 460 MiB. O processo é de 32 bits e tem o limite de 2 GiB de endereçamento.
 
 ## Distâncias
 
@@ -87,6 +90,20 @@ O instalador remenda estes trechos nos dois executáveis:
 | `CStreaming::Init2` | volta o limite de memória para 50 MB depois de ler o `stream.ini` | 512 ou 200 MiB, conforme o modo |
 
 **Zoom:** a distância dos modelos é multiplicada por 70 / campo de visão. Na mira do rifle ou na câmera fotográfica, o modelo parado some além dos 100 m e as vagas distantes parecem vazias enquanto durar o zoom.
+
+## Objetos que caem, postes e semáforos
+
+- **Quem é objeto:** um modelo com linha no `object.dat` nasce como *dummy*. A menos de 80 m do jogador ele vira objeto de verdade. Sem linha, é prédio: fica preso no chão e ocupa vaga no pool de prédios.
+- **`object.dat`:** a leitura para na primeira linha que começa com `*`, no meio do arquivo. Linha nova entra antes dela. Cabem 160 conjuntos de parâmetros, e modelos com parâmetros iguais dividem o mesmo.
+- **Dano ao patrimônio:** o motor soma de 30 a 60 à estatística 125 (`STAT_COST_OF_PROPERTY_DAMAGED`) quando o carro bate noutro carro parado, mas não quando derruba um objeto. Quem conta as quedas é um script paralelo posto pelo instalador (`instalar.patrimonio`): a variável global do byte 5.000 recebe 1 por peça, e a 125 recebe de 30 a 60. Uma missão guarda o valor da variável no começo e compara no fim.
+- **Objeto quebrado, para o script:** `0716` e `07F0` só enxergam o que o `object.dat` manda despedaçar (efeito 200) ou trocar de modelo (efeito 1). O que é apenas arrancado (efeito 0, como as lixeiras grandes) não aparece para nenhum dos dois. `095B: HAS_OBJECT_BEEN_UPROOTED` vê, mas exige um objeto criado pelo script.
+- **Arrancar e quebrar são contas separadas:** a peça sai do chão quando a batida passa do limite dela (6º número da linha) e só quebra quando batida × multiplicador (7º) passa de 150. Com o limite em 100 e o multiplicador em 1, a placa de ônibus às vezes voava inteira e não contava. O instalador acerta os dois números em tudo o que conta como dano, para a mesma batida arrancar e quebrar.
+- **Rumo de uma instância:** o motor lê o quatérnio dos IPLs com o sinal trocado: `(0, 0, sen(g/2), cos(g/2))` com `g > 0` gira o objeto `−g`. Em árvore não se nota; em poste, sim. Use `mobiliario.giro`.
+- **Origem do modelo:** nos postes do jogo ela fica no meio, e não no pé. Em `mlamppost`, o pé está 1,4 m para um lado e a lâmpada, 1,4 m para o outro.
+- **Luz do poste:** é um efeito 2dfx do modelo, com brilho, mancha no chão e luz nos carros. Só funciona enquanto o objeto é desenhado, e o brilho some a 100 m. A mancha no chão só aparece até 40 m da câmera, com 30% da força: em San Andreas, quem clareia a rua são as cores noturnas pintadas nos vértices, e aqui também. Cabem 64 brilhos na tela, contando os faróis. `lamppost2` tem três por lâmpada e foi evitado.
+- **Semáforo:** o eixo `+y` do modelo aponta para onde o carro vai. A vez vem do rumo do objeto: norte-sul de 60° a 150° e de 240° a 330°; no resto, leste-oeste.
+- **Marca nas rotas:** no trecho (`navi`), os 2 bits baixos do último campo dizem a vez (1 norte-sul, 2 leste-oeste), e o bit 6 das faixas diz se ela vale para quem vai para o nó de `attachedTo` (1) ou vem dele (0). O carro para até 12 m antes do meio do trecho.
+- **Pedestres:** o bit 1 da travessia faz o pedestre esperar a vez dele.
 
 ## Streaming de Brasília
 

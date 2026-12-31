@@ -1,5 +1,6 @@
 """Ruas do Supremo Motorista -> nodes0..63.dat (rotas de carros e pedestres do GTA SA)."""
 import json, os, struct, collections, numpy as np
+import mobiliario
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); P = struct.pack
 def alturas():
     d = np.load(R + '/build/colisao.npz'); t = d['p'].astype('f8'); s = d['s']; flat = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); nz = np.abs(flat[:, 2]) / (np.linalg.norm(flat, axis=1) + 1e-12); ok = (nz > .6); t, s = t[ok], s[ok]
@@ -18,7 +19,7 @@ def alturas():
         h = (a[:, 2] + u * e[:, 2] + v * f[:, 2])[k]; return float(h.max() if perto is None or h.min() > perto + 2.5 else h[h <= perto + 2.5].max())
     return z
 def gerar():
-    z = alturas(); S = [(np.array([-r['z1'], -r['x1']], float), np.array([-r['z2'], -r['x2']], float), r['width']) for r in json.load(open(R + '/build/geo/scene.json', encoding='utf-8'))['roads']]
+    z = alturas(); S = mobiliario.ruas(json.load(open(R + '/build/geo/scene.json', encoding='utf-8'))); sinais = mobiliario.cruzamentos(S)
     cut = [[0., 1.] for _ in S]; tl = []
     def proj(s, p): d = s[1] - s[0]; t = (p - s[0]) @ d / (d @ d); return t, np.linalg.norm(s[0] + np.clip(t, 0, 1) * d - p)
     for i, a in enumerate(S):
@@ -32,6 +33,8 @@ def gerar():
             for end in (0, 1):
                 t, dist = proj(a, b[end])
                 if .001 < t < .999 and dist <= a[2] / 2 + 6: cut[i].append(t); tl.append((i, t, j, end))
+    for c in sinais:  # o carro para antes do meio do trecho marcado: um corte a mais põe esse meio na linha de parada
+        for a in c['chegadas']: cut[a['i']].append(proj(S[a['i']], c['p'] - a['d'] * a['longe'])[0])
     pts = []; 
     def node(p):
         for i, q in enumerate(pts):
@@ -43,17 +46,21 @@ def gerar():
     for i, s in enumerate(S):
         L = np.linalg.norm(s[1] - s[0]); c = sorted(set(round(min(1, max(0, t)), 6) for t in cut[i])); pr = None
         # Eixo Monumental: pista norte (y=+141) vai para oeste, a sul para leste
-        eixo = s[2] == 24 and abs(abs(s[0][1]) - 141) < 1 and abs(s[0][1] - s[1][1]) < 1
+        eixo = mobiliario.mao(s)
         for t0, t1 in zip(c, c[1:]):
             n = max(1, int(np.ceil((t1 - t0) * L / 50)))
             for k in range(n + 1):
                 q = node(s[0] + (s[1] - s[0]) * (t0 + (t1 - t0) * k / n))
                 if pr is not None and pr != q:
                     a, b = pr, q
-                    if eixo and (pts[b][0] - pts[a][0]) * (1 if s[0][1] < 0 else -1) < 0: a, b = b, a
-                    link(a, b, s[2], eixo)
+                    if eixo < 0: a, b = b, a
+                    link(a, b, s[2], bool(eixo))
                 pr = q
     for i, t, j, end in tl: link(node(S[i][0] + (S[i][1] - S[i][0]) * t), node(S[j][end]), S[j][2], False)
+    farol = {}; no = lambda p: int(np.argmin(np.hypot(*(np.array(pts) - p).T)))
+    for c in sinais:
+        for a in c['chegadas']:
+            m, n = no(c['p'] - a['d'] * a['longe']), no(c['p'] - a['d'] * a['perto']); assert (m, n) in E or (n, m) in E, (c['p'], a); farol[(m, n) if (m, n) in E else (n, m)] = (n, a['estado'])
     V = [(p, z(*p, True) if z(*p, True) is not None else z(*p) or 0) for p in pts]
     # pedestres: calçadas dos dois lados
     pp = []; PE = {}; onroad = lambda p, m=1.: any(proj(s, p)[1] < s[2] / 2 + m for s in S)
@@ -75,7 +82,7 @@ def gerar():
             j = int(j)
             if dd[j] > 48 or c >= 2 or deg[j] >= 5: break
             if (min(i, j), max(i, j)) in PE: continue
-            PE[min(i, j), max(i, j)] = int(onroad((A[i] + A[j]) / 2, 0)); deg[j] += 1; c += 1
+            q = (A[i] + A[j]) / 2; PE[min(i, j), max(i, j)] = int(onroad(q, 0)) * (3 if any(np.hypot(*(c['p'] - q)) < 32 for c in sinais) else 1); deg[j] += 1; c += 1
     # endereços
     ar = lambda p: int(np.clip((p[0] + 3000) // 750, 0, 7)) + 8 * int(np.clip((p[1] + 3000) // 750, 0, 7))
     def comp(n, ed):
@@ -94,8 +101,8 @@ def gerar():
     for (a, b), (w, um) in E.items():
         x, y = adr[0, a], adr[0, b]; alvo, outro, ida = (a, b, False) if x < y else (b, a, True)  # ida: a->b aponta para o alvo
         d = pts[alvo] - pts[outro]; L = np.linalg.norm(d); d /= L; m = (pts[a] + pts[b]) / 2; n = 3 if um else (2 if w >= 24 else 1)
-        mesmo, oposto = (n, 0) if um and ida else (0, n) if um else (n, n); g = adr[0, alvo]
-        navi[g[0]].append(P('<2hHH2bbBH', *(int(round(q * 8)) for q in m), *g, *(int(round(q * 100)) for q in d), 0, oposto | mesmo << 3, 0)); k = g[0] << 10 | (len(navi[g[0]]) - 1); assert len(navi[g[0]]) <= 1024
+        mesmo, oposto = (n, 0) if um and ida else (0, n) if um else (n, n); g = adr[0, alvo]; fim, luz = farol.get((a, b), (None, 0))  # bit 6: o semáforo vale para quem vai para o alvo; no fim, 1 é norte-sul e 2 é leste-oeste
+        navi[g[0]].append(P('<2hHH2bbBH', *(int(round(q * 8)) for q in m), *g, *(int(round(q * 100)) for q in d), 0, oposto | mesmo << 3 | (fim == alvo) << 6, luz)); k = g[0] << 10 | (len(navi[g[0]]) - 1); assert len(navi[g[0]]) <= 1024
         for i, j in ((a, b), (b, a)): adj[0, i].append(((0, j), k, L, 0))
     for (a, b), c in PE.items():
         L = np.linalg.norm(A[a] - A[b])
@@ -109,5 +116,5 @@ def gerar():
         n = len(lk); b = P('<5I', len(ks), len(T[a][0]), len(T[a][1]), len(navi[a]), n) + N + b''.join(navi[a])
         if n: b += b''.join(P('<HH', *adr[q[0]]) for q in lk) + P('<HH', 65535, 0) * 192 + b''.join(P('<H', q[1]) for q in lk) + bytes(min(255, max(1, int(q[2]))) for q in lk) + bytes(192) + bytes(q[3] for q in lk) + bytes(192)
         out.append((f'nodes{a}.dat', b))
-    print(f'rotas: {len(V)} nós de carro (grupos {[c for _, c in cv]}), {len(E)} trechos; {len(pp)} nós de pedestre (grupos {[c for _, c in cp_]}), {len(PE)} ligações, {sum(PE.values())} travessias; maior área {max(len(n) for n in navi)} trechos'); return out
+    print(f'rotas: {len(V)} nós de carro (grupos {[c for _, c in cv]}), {len(E)} trechos; {len(pp)} nós de pedestre (grupos {[c for _, c in cp_]}), {len(PE)} ligações, {sum(v > 0 for v in PE.values())} travessias; {len(sinais)} cruzamentos com semáforo, {len(farol)} chegadas; maior área {max(len(n) for n in navi)} trechos'); return out
 if __name__ == '__main__': gerar()

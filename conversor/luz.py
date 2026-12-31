@@ -2,6 +2,7 @@
 import numpy as np
 VOX, ALCANCE = .5, 14.   # tamanho do voxel e até onde um obstáculo escurece (m)
 FORCA, MINIMO = .82, .34
+CLARAO, MEDIA = 19., (45., .22)  # raio da mancha de luz de um poste (m); raio e força da luz média, que clareia a rua por igual
 
 def _direcoes(n=36):
     """Hemisfério em volta de +z, com densidade proporcional ao cosseno."""
@@ -44,30 +45,40 @@ def lampadas(P, N, luzes):
     for x, y, z, a, f in luzes:
         d = np.array([x, y, z]) - P; k = np.nonzero((np.abs(d) < a).all(1))[0]; q = d[k]; l = np.linalg.norm(q, axis=1) + 1e-6; r[k] += f * np.clip(1 - l / a, 0, 1) ** 1.6 * np.clip((q * N[k]).sum(1) / l + .25, 0, 1)
     return np.minimum(r, 1.1)
+def postes(P, N, lampadas, media):
+    """Mancha de cada poste (x, y, z da lâmpada) no chão e nas paredes: forte embaixo e sumindo aos poucos até CLARAO.
+
+    Onde `media` é verdadeiro, a mesma quantidade de luz se espalha por um raio maior, sem depender de onde caem os vértices."""
+    r = np.zeros(len(P)); alcance = np.where(media, MEDIA[0], CLARAO); forca = np.where(media, MEDIA[1], 1.)
+    for x, y, z in lampadas:
+        k = np.nonzero((np.abs(P[:, 0] - x) < alcance) & (np.abs(P[:, 1] - y) < alcance) & (np.abs(P[:, 2] - z) < 16))[0]; q = np.array([x, y, z]) - P[k]
+        c = np.where(media[k], np.clip(N[k, 2], 0, 1), np.clip((q * N[k]).sum(1) / (np.linalg.norm(q, axis=1) + 1e-6) * 1.15 + .1, 0, 1))
+        r[k] += forca[k] * np.clip(1 - (q[:, :2] ** 2).sum(1) / alcance[k] ** 2, 0, 1) ** 2 * c
+    return np.minimum(r, 1.25)
 
 LADO = 256   # a cidade é calculada em ladrilhos deste tamanho, em processos separados, LOTE por vez
 LOTE = 6
 def _ladrilho(arq):
     d = np.load(arq + '.npz'); P, N = d['P'].astype('f8'), d['N'].astype('f8')
-    np.save(arq + '-r.npy', np.stack([oclusao(P, N, d['O'].astype('f8')) * copas(P, N, d['A']), lampadas(P, N, d['L'])]).astype('f4'))
-def calcula(P, N, obstaculos, arvores, luzes):
-    """Céu e lâmpadas de cada ponto do mapa. O numpy fica num núcleo só, então cada ladrilho roda no seu processo."""
+    np.save(arq + '-r.npy', np.stack([oclusao(P, N, d['O'].astype('f8')) * copas(P, N, d['A']), lampadas(P, N, d['L']), postes(P, N, d['S'], d['M'])]).astype('f4'))
+def calcula(P, N, obstaculos, arvores, luzes, ruas, media):
+    """Céu, lâmpadas dos prédios e postes das ruas em cada ponto do mapa; `media` marca os pontos que levam a luz média dos postes. O numpy fica num núcleo só, então cada ladrilho roda no seu processo."""
     import collections, os, subprocess, sys, tempfile
-    ceu, g = np.ones(len(P)), np.zeros(len(P)); c = np.floor(P[:, :2] / LADO).astype(int); chave = c[:, 0] * 1000 + c[:, 1]; o = np.argsort(chave, kind='stable'); u, ini = np.unique(chave[o], return_index=True); partes = np.split(o, ini[1:])
-    a0, a1 = obstaculos[..., :2].min(1), obstaculos[..., :2].max(1); coluna = {x: np.nonzero((a1[:, 0] > x * LADO - ALCANCE) & (a0[:, 0] < (x + 1) * LADO + ALCANCE))[0] for x in np.unique(c[:, 0])}; A = np.array([q[:4] for q in arvores], 'f8').reshape(-1, 4); L = np.array(luzes, 'f8').reshape(-1, 5); fila = sorted(range(len(u)), key=lambda i: -len(partes[i])); vivos = collections.deque()
+    ceu, g, s = np.ones(len(P)), np.zeros(len(P)), np.zeros(len(P)); c = np.floor(P[:, :2] / LADO).astype(int); chave = c[:, 0] * 1000 + c[:, 1]; o = np.argsort(chave, kind='stable'); u, ini = np.unique(chave[o], return_index=True); partes = np.split(o, ini[1:])
+    a0, a1 = obstaculos[..., :2].min(1), obstaculos[..., :2].max(1); coluna = {x: np.nonzero((a1[:, 0] > x * LADO - ALCANCE) & (a0[:, 0] < (x + 1) * LADO + ALCANCE))[0] for x in np.unique(c[:, 0])}; A = np.array([q[:4] for q in arvores], 'f8').reshape(-1, 4); L = np.array(luzes, 'f8').reshape(-1, 5); S = np.array(ruas, 'f8').reshape(-1, 3); fila = sorted(range(len(u)), key=lambda i: -len(partes[i])); vivos = collections.deque()
     with tempfile.TemporaryDirectory() as t:
         def colhe():
             p, lote = vivos.popleft()
             if p.wait(): raise RuntimeError('ladrilho de luz falhou')
-            for i in lote: ceu[partes[i]], g[partes[i]] = np.load(f'{t}/{i}-r.npy'); os.remove(f'{t}/{i}-r.npy'); os.remove(f'{t}/{i}.npz')
+            for i in lote: ceu[partes[i]], g[partes[i]], s[partes[i]] = np.load(f'{t}/{i}-r.npy'); os.remove(f'{t}/{i}-r.npy'); os.remove(f'{t}/{i}.npz')
         for lote in (fila[i:i + LOTE] for i in range(0, len(fila), LOTE)):
             for i in lote:
                 k = partes[i]; x0, x1 = P[k, :2].min(0), P[k, :2].max(0); m = coluna[c[k[0], 0]]; m = m[(a1[m] > x0 - ALCANCE).all(1) & (a0[m] < x1 + ALCANCE).all(1)]; perto = lambda q, r: q[((q[:, :2] > x0 - r) & (q[:, :2] < x1 + r)).all(1)]
-                np.savez(f'{t}/{i}.npz', P=P[k].astype('f4'), N=N[k].astype('f4'), O=obstaculos[m].astype('f4'), A=perto(A, 12), L=perto(L, 20))
+                np.savez(f'{t}/{i}.npz', P=P[k].astype('f4'), N=N[k].astype('f4'), O=obstaculos[m].astype('f4'), A=perto(A, 12), L=perto(L, 20), S=perto(S, MEDIA[0]), M=media[k])
             if len(vivos) >= max(1, min(8, (os.cpu_count() or 2) - 3)): colhe()
             vivos.append((subprocess.Popen([sys.executable, __file__, *(f'{t}/{i}' for i in lote)], env={**os.environ, 'OPENBLAS_NUM_THREADS': '1'}), lote))
         while vivos: colhe()
-    return ceu, g
+    return ceu, g, s
 if __name__ == '__main__':
     
     import sys

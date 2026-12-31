@@ -3,7 +3,7 @@ import json, os, re, sys, time, collections
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import rw, embasamento, relevo, arvores, area, materiais, carros, marcos
+import rw, embasamento, relevo, arvores, area, materiais, carros, marcos, mobiliario
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); GEO = R + '/build/geo/'; OUT = R + '/build/mod/'; os.makedirs(OUT, exist_ok=True)
 SA = sys.argv[1]; CELL = 128; t0 = time.time()
 sc = json.load(open(GEO + 'scene.json', encoding='utf-8')); chunks = {}
@@ -21,6 +21,7 @@ relevo.aplicar(sc, chunks, arr)  # degraus dos viadutos e ladeira leste
 embasamento.aplicar(sc, chunks, arr)  # prédios em ladeira: concreto e pilares até o chão
 arv = arvores.coletar(sc, arr)  # saem da malha: viram árvores do jogo e ipês próprios
 vagas = carros.coletar(sc, arr)  # saem da malha e da colisão: viram carros do jogo
+mob = mobiliario.Mobiliario(sc, arr)  # postes, placas, paradas e bancas saem da malha: viram objetos soltos
 monumentos = marcos.Marcos(sc)
 modelo = area.Area()  # área com materiais, fachadas e luz no padrão do GTA (issue 8)
 W = [[] for _ in range(9)]; boxes = []; cols = []; obox = []; skipped = collections.Counter(); oid = 0
@@ -112,9 +113,10 @@ for _ in range(10):
     dup = lambda x: np.concatenate([x[~bad], x[bad], x[bad]])
     P, U, D, NG = (sub(x) for x in (P, U, D, NG)); T, A, CE, LOD, DEC, OP = (dup(x) for x in (T, A, CE, LOD, DEC, OP))
     CE[-2 * len(r):] = P[-2 * len(r):].mean(1)[:, :2]; LOD[-2 * len(r):] = True
+mob.montar(cp, cs, co, bx, obox, arv)
 # --- materiais, prédios e luz no padrão do GTA: entram com texturas de id acima das da cidade
 HD = np.ones(len(P), bool); DT = np.zeros(len(P), bool); BASE = sc['ntex']
-q, caixas, objetos = modelo.monta(np.concatenate([x[0] for x in cols if x[2].startswith('cidade/chao')]), arv, [((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[5]) for b, c in zip(bx, obox) if c.startswith('cidade/postes')], P[(np.linalg.norm(P[:, 0] - P[:, 1], axis=1) < 90) & ~A], SUN, BRILHO); n = len(q['P'])
+q, caixas, objetos = modelo.monta(np.concatenate([x[0] for x in cols if x[2].startswith('cidade/chao')]), arv, mob.lampadas, P[(np.linalg.norm(P[:, 0] - P[:, 1], axis=1) < 90) & ~A], SUN, BRILHO); n = len(q['P'])
 P, U, D, NG = (np.concatenate([x, y.astype('f4')]) for x, y in ((P, q['P']), (U, q['U']), (D, q['D']), (NG, q['NG'])))
 T, A, LOD, DEC, HD = (np.concatenate([x, y]) for x, y in ((T, q['X'] + BASE), (A, q['alfa']), (LOD, q['longe']), (DEC, q['dec']), (HD, q['perto']))); DT = np.concatenate([DT, q['detalhe']]); CE = np.concatenate([CE, q['P'].mean(1)[:, :2]]); OP = np.concatenate([OP, np.ones(n, 'f4')])
 bx = np.concatenate([bx, [(*c, 4) for c in caixas]]); obox += ['cidade/telhados'] * len(caixas); DOJOGO = set(range(BASE, BASE + len(materiais.GTA)))
@@ -220,7 +222,8 @@ for c in cells:
     if len(al):
         nm = 'bsa' + tag; aid = next(free); b, k = model(nm, al, org, False); files.append((nm + '.dff', b)); objs.append(f'{aid}, {nm}, {tx}, 299, 4')
         q = P[al].reshape(-1, 3) - org; colf[f'bsb_{(c >> 8) // 4:02d}{(c & 255) // 4:02d}.col'].append(rw.col3(nm, aid, q.min(0) - .1, q.max(0) + .1, np.zeros((0, 7)), np.zeros((0, 3)), np.zeros((0, 3), int), None)); insts.append((aid, nm, org, None)); st['alfa'] += k
-veg = arvores.gerar(arv, SA, cp, co, bx, np.array(obox), CELL, free, objetos, area.OBJETOS); files += veg['files']; objs += veg['objs']
+q, l = mob.modelos(imgs, free); files += q; objs += l; objetos += mob.objetos; proprios = {i for n, i in mob.ids.items() if isinstance(n, str)}
+veg = arvores.gerar(arv, SA, cp, co, bx, np.array(obox), CELL, free, objetos, {**area.OBJETOS, **mobiliario.JOGO}, proprios); files += veg['files']; objs += veg['objs']
 for (a, b), v in veg['regcol'].items(): colf.setdefault(f'bsb_{a:02d}{b:02d}.col', []).extend(v)
 files += [(n, b''.join(v)) for n, v in colf.items()]
 def top_z(x, y, zmax=1e9):
@@ -236,7 +239,7 @@ def top_z(x, y, zmax=1e9):
 # estacionamentos, garagem da frota e os cinco carros do Eixo Monumental viram geradores de carros
 frota = [(carros.FROTA[i % 6], -f['position']['z'], -f['position']['x'], f['position']['y'], (f['yaw'] + np.pi / 2) % 6.2832) for i, f in enumerate(sc['fleet'] or [])]
 frota += [(560, x, y, top_z(x, y, 60), np.pi / 2 * (1 if y > 0 else -1)) for x, y in ((560, 141), (560, -141), (300, 141), (0, -141), (-300, 141))]
-piso = np.isin(cs, (1, 4, 16)); vagas = carros.desimpedidas(vagas, cp[~piso | np.char.startswith(co, "cidade/marcos/")], np.concatenate([bx, veg['troncos']]), np.array([((b[0] + b[3]) / 2, (b[1] + b[4]) / 2) for b in veg['troncos']] + [q[1:3] for q in objetos]))
+piso = np.isin(cs, (1, 4, 16)); vagas = carros.desimpedidas(vagas, cp[~piso | np.char.startswith(co, "cidade/marcos/")], np.concatenate([bx, veg['troncos'], [(x - r, y - r, h, x + r, y + r, h + 2.6, 4) for x, y, r, h in mob.caixas]]), np.array([((b[0] + b[3]) / 2, (b[1] + b[4]) / 2) for b in veg['troncos']] + [q[1:3] for q in objetos]))
 par = carros.gerar(carros.ocupar(vagas, frota), embasamento.chao(cp[piso]), free); files += par['files']; objs += par['objs']
 os.makedirs(OUT + 'maps', exist_ok=True)
 for f in os.listdir(OUT + 'maps'): os.remove(OUT + 'maps/' + f)
@@ -250,11 +253,13 @@ for a in range(0, len(insts), 1200):
 for i, t in enumerate(veg['pais']): open(OUT + f'maps/bsbarv{i}.ipl', 'w').write(t)
 open(OUT + 'maps/bsbcar0.ipl', 'w').write(par['texto']); open(OUT + 'vagas.json', 'w').write(par['vagas'])
 import radar, rotas
+movel = np.array([(q[1] - .3, q[2] - .3, q[3] - .5, q[1] + .3, q[2] + .3, q[3] + 3, 53) for q in mob.pecas])  # só para o batidas.py: a colisão de verdade é a do modelo
 p, s, o = (np.concatenate(a) for a in zip(*col_artefato))
-np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=np.concatenate([bx, veg['troncos']]), o=o, ob=np.r_[on[len(co):], np.full(len(veg['troncos']), len(nomes))], nomes=np.r_[nomes, ['cidade/arvores']])
+np.savez(R + '/build/colisao.npz', p=p.astype('f4'), s=s, b=np.concatenate([bx, veg['troncos'], movel]), o=o, ob=np.r_[on[len(co):], np.full(len(veg['troncos']), len(nomes)), np.full(len(movel), len(nomes) + 1)], nomes=np.r_[nomes, ['cidade/arvores', 'cidade/mobiliario']])
+json.dump(dict(lampadas=[(m, x, y, z, *u) for m, x, y, z, u in mob.lampadas], semaforos=[(m, x, y, z, *r) for m, x, y, z, r in mob.semaforos], objetos=[(int(i), *map(float, q)) for i, *q in objetos]), open(R + '/build/mobiliario.json', 'w'), default=float)  # para o diagnostico.py
 im = radar.draw(); im.save(R + '/build/mapa.png'); files += radar.tiles(im) + rotas.gerar()
 rw.write_img(OUT + 'brasilia.img', files)
-spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA, objetos=len(objetos), carros=par['n'],
+spawn = (580., 0.); info = dict(versao=open(R + '/VERSAO').read().strip(), spawn=[*spawn, top_z(*spawn)], drop=drop, nipl=nipl, spawn2=[620., 30., top_z(620, 30)], cells=len(cells), objs=len(objs), insts=len(insts), cols=len(colf) + 1, arvores=veg['ids'], vista=arvores.VISTA, objetos=len(objetos), vistas=mobiliario.VISTAS, derruba=mob.derruba, patrimonio=mob.patrimonio, carros=par['n'],
             texturas=sorted({materiais.GTA[n][:2] for n in materiais.GTA if BASE + materiais.NOMES.index(n) in use}))
 json.dump(info, open(OUT + 'info.json', 'w'), indent=1)
 print(info | {'drop': len(drop)}, dict(st), dict(mx), f'img {os.path.getsize(OUT+"brasilia.img")/1e6:.0f} MB; {time.time()-t0:.0f}s'); print('maiores', sorted(((len(b) // 1024, n) for n, b in files), reverse=True)[:5])
