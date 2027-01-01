@@ -2,7 +2,7 @@
 
 Com o original, confere também que as missões e os textos, a população e o clima de San Andreas não mudaram. Passar aqui não prova que o jogo funciona."""
 import collections, filecmp, math, os, re, struct, sys
-from instalar_ilha import BLOCO_VAZIO, FLA, LIMITES, MUNDO, NA, NR, ROTA_OU_RADAR, indice, nome_de
+from instalar_ilha import BLOCO_VAZIO, FLA, LIMITES, MUNDO, NA, NR, OPCIONAIS, ROTA_OU_RADAR, indice, nome_de
 U = struct.unpack_from; D = sys.argv[1]; erros = collections.defaultdict(list)
 def img(p):
     f = open(p, 'rb'); return f, {nome_de(x): U('<IH', x) for x in indice(f)}
@@ -68,7 +68,7 @@ def main():
     for p in ('data/water.dat', 'data/water1.dat'): erros['água'] += [(p, l) for l in linhas(p)[1:] if l and len(l.split()) not in (21, 22, 28, 29)]  # 3 ou 4 cantos de 7 números e, às vezes, o tipo
     zonas = sum(l.count(',') > 8 for l in linhas('data/info.zon')) + 1
     if zonas > 380: erros['zonas demais'].append(zonas)
-    ini = dict(m.groups() for m in (re.match(r'([^;#\[=]+?)\s*=\s*(\S+)', l) for l in open(f'{D}/{FLA[1]}', encoding='latin1')) if m); erros['limit adjuster'] += [k for k, v in LIMITES.items() if ini.get(k) != str(v)]
+    ini = dict(m.groups() for m in (re.match(r'([^;#\[=]+?)\s*=\s*(\S+)', l) for l in open(f'{D}/{FLA[1]}', encoding='latin1')) if m); erros['limit adjuster'] += [k for k, v in LIMITES.items() if ini.get(k) != str(v) and not (k in OPCIONAIS and k not in ini)]
     if not os.path.isfile(f'{D}/{FLA[0]}'): erros['limit adjuster'].append('sem o .asi')
     if len(sys.argv) > 2: erros['San Andreas mudou'] += [p for p in ('data/script/main.scm', 'data/script/script.img', 'data/popcycle.dat', 'data/timecyc.dat', 'data/map.zon', 'stream.ini', 'models/gta_int.img', 'data/cargrp.dat', 'data/ped.dat') if not filecmp.cmp(f'{D}/{p}', f'{sys.argv[2]}/{p}', False)]
     print(f'{len(nome)} modelos ({len(da_ilha)} da ilha), {postos} peças na ilha, {carros} nós de carro e {peds} de pedestre em {sum(pega(B, f"nodes{a}.dat")[:32] != BLOCO_VAZIO for a in range(NA * NA))} blocos, {zonas}/380 zonas')

@@ -8,22 +8,22 @@ Mod que acrescenta ao GTA San Andreas uma ilha com Brasília condensada: Esplana
 |---|---|---|
 | ![](docs/catedral.jpg) | ![](docs/eixo-monumental.jpg) | ![](docs/noite.jpg) |
 
-*English: adds a condensed Brasília as an island east of San Andreas, for the classic PC game (1.0 US). San Andreas and its missions stay. Install with Mod Loader: extract the ZIP from Releases into the game folder. It also requires fastman92 limit adjuster 7.7. You need your own copy of the game.*
+*English: adds a condensed Brasília as an island east of San Andreas, for the classic PC game (1.0 US). San Andreas and its missions stay. Install with Mod Loader: extract the ZIP from Releases into the game folder. It also requires fastman92 limit adjuster 6.5 or newer. You need your own copy of the game.*
 
 ## Instalar
 
 Você precisa de uns 600 MB livres e de:
 
-- **GTA San Andreas clássico de PC, versão 1.0 US** (`gta_sa.exe`). A versão da Steam precisa antes de um downgrade. A Definitive Edition não serve.
+- **GTA San Andreas clássico de PC, versão 1.0 US** (`gta_sa.exe`). A versão da Steam precisa antes de um downgrade. A Definitive Edition não serve, nem uma pasta com a 0.2.0 ou anterior deste mod, que não tem mais San Andreas.
 - **[Mod Loader](https://github.com/thelink2012/modloader/releases)** 0.3.7 ou mais novo.
-- **[fastman92 limit adjuster](https://gtaforums.com/topic/733982-fastman92-limit-adjuster/)** 7.7 ou mais novo, com as DLLs que vêm com ele. O jogo original não aceita um mapa deste tamanho.
+- **[fastman92 limit adjuster](https://gtaforums.com/topic/733982-fastman92-limit-adjuster/)** 6.5 ou mais novo, com as DLLs que vêm com ele. O jogo original não aceita um mapa deste tamanho.
 - Um carregador de ASI, que o Mod Loader e o limit adjuster também pedem.
 
 Depois:
 
 1. Baixe `brasilia-gta-sa-<versão>.zip` em [Releases](https://github.com/MatheusSaleh/brasilia-gta-sa/releases). O botão "Code > Download ZIP" traz só o código, sem o mapa.
 2. Extraia o ZIP na pasta do jogo. O mod fica em `modloader\Brasilia`.
-3. Abra o jogo. Na primeira vez, o mod pergunta se pode ajustar o limit adjuster. Responda **Sim**: o jogo fecha.
+3. Abra o jogo. Se o limit adjuster for novo na pasta, ele avisa em inglês que vai criar o `.ini`; clique em **OK**. Depois o mod pergunta se pode ajustar o limit adjuster. Responda **Sim**: o jogo fecha.
 4. Abra de novo e comece um **jogo novo**. Há um Dodo no aeroporto de Los Santos e outro em Brasília, para a volta.
 
 O mod grava só na própria pasta e, com a sua permissão, no `.ini` do limit adjuster. Ele monta parte do mapa com as texturas e os modelos do seu jogo, por isso traz um `Brasilia.asi`. O arquivo não tem assinatura digital, e o antivírus pode avisar. O código está em [plugin/brasilia.c](plugin/brasilia.c).

@@ -4,7 +4,7 @@ Rode depois de ilha.py. O que depende do GTA do jogador fica como lugar vago e �
 abre o jogo, seguindo brasilia.dat. Veja docs/MODLOADER.md. Uso: modloader.py [--programa] (também compila o montador de linha de comando)."""
 import json, os, shutil, struct, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from instalar_ilha import BLOCO_VAZIO, LIMITES, NA, NR, agua, bloco_de_mar, bloco_novo, indice, junta_img, nome_de, radar_novo
+from instalar_ilha import BLOCO_VAZIO, LIMITES, NA, NR, OPCIONAIS, agua, bloco_de_mar, bloco_novo, indice, junta_img, nome_de, radar_novo
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DE = R + '/build/mod-ilha/'; PARA = R + '/build/modloader/Brasilia/'
 SOLTOS = 'data/water.dat', 'data/object.dat', 'data/ROADBLOX.DAT', 'data/maps/generic/vegepart.IDE', 'data/maps/generic/dynamic.ide', 'data/maps/generic/dynamic2.ide'
 # opções do limit adjuster que têm de ter exatamente este valor; nas outras, o jogador pode ter mais
@@ -18,7 +18,7 @@ def instrucoes(info, vagas, versao, base):
     r = [('versao', versao), ('base', base)] + [('textura', *t) for t in info['texturas']] + [('vista', i, info['vista']) for i in info['arvores']] + [('vista', i, d) for i, d in info['vistas'].items()]
     r += [('cai', *q) for q in info['derruba'].items()] + [('agua', l) for l in agua('', info['ilha']).splitlines() if l] + [('carro', *m) for m in vagas['modelos'].items()]
     for nome, origem, carros in vagas['grupos']: r.append(('grupo', nome, *origem)); r += [('vaga', *c) for c in carros]
-    return ''.join('\t'.join(map(str, l)) + '\n' for l in r + [('limite', 'exato' if k in EXATOS else 'minimo', k, v) for k, v in LIMITES.items()])
+    return ''.join('\t'.join(map(str, l)) + '\n' for l in r + [('limite', 'opcional' if k in OPCIONAIS else 'exato' if k in EXATOS else 'minimo', k, v) for k, v in LIMITES.items()])
 def pasta(versao):
     shutil.rmtree(PARA, ignore_errors=True)
     for d in ('models', 'gta3.img', 'data/maps/generic'): os.makedirs(PARA + d)

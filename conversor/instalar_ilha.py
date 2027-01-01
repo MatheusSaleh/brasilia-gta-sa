@@ -101,6 +101,7 @@ LIMITES = {'ColModels': 40000, 'rwObjectInstances': 8000, 'Matrices': 4000, 'Ptr
     'Apply paths limit patch': 1, 'Enable pickup limit patch': 1, 'Water quads': 1000, 'Water vertices': 3000, 'Water quads and triangles list': 1500, 'Car generators': 2000, 'Use extended format for car generators': 1,
     'Memory available': 512, 'Visible LOD pointers': 4000, 'Visible entity pointers': 4000, 'Invisible entity pointers': 1000, 'Alpha entity list limit': 1000,
     'Apply ID limit patch': 1, 'FILE_TYPE_DFF': 30000, 'FILE_TYPE_TXD': 8000, 'FILE_TYPE_COL': 1000, 'FILE_TYPE_IPL': 1024, 'Fix crashes on newer systems': 1}
+OPCIONAIS = {'Fix crashes on newer systems'}  # a 6.5 não tem, e a ilha funciona sem ela
 MANTEM = 'author', 'FLA main window disable code', 'Enable plugin patches', 'Enable CLEO loading', 'Enable CLEO patches'  # ficam como o jogador deixou
 def ajusta_fla(texto):
     """fastman92limitAdjuster_GTASA.ini com LIMITES ligados e o resto no padrão do jogo (comentado)."""
@@ -110,7 +111,8 @@ def ajusta_fla(texto):
         if m and m[2] in falta: l = f'{m[2]} = {LIMITES[m[2]]}'; falta.discard(m[2])
         elif m and not m[1] and m[2] not in MANTEM: l = '#' + l
         r.append(l)
-    if falta: raise Erro('Esta versão do fastman92 limit adjuster não tem as opções: ' + ', '.join(sorted(falta)) + '. Use a 7.7 ou mais nova.')
+    falta -= OPCIONAIS
+    if falta: raise Erro('Esta versão do fastman92 limit adjuster não tem as opções: ' + ', '.join(sorted(falta)) + '. Use a 6.5 ou mais nova.')
     return '\n'.join(r) + '\n'
 
 def dependencias(x):

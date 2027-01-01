@@ -74,6 +74,8 @@ class Fla(unittest.TestCase):
         base = '\n'.join(f'#{k} = 1' for k in ilha.LIMITES); r = ilha.ajusta_fla(base + '\nPeds = 3800\nauthor = x\n; Buildings = nota').splitlines()
         self.assertIn('Paths map size = 24000', r); self.assertIn('#Peds = 3800', r); self.assertIn('author = x', r); self.assertIn('; Buildings = nota', r)
         with self.assertRaises(ilha.Erro): ilha.ajusta_fla('author = x')
+    def test_opcional_pode_faltar(self):
+        r = ilha.ajusta_fla('\n'.join(f'#{k} = 1' for k in ilha.LIMITES if k not in ilha.OPCIONAIS)); self.assertNotIn('Fix crashes', r)
 
 
 class Img(unittest.TestCase):

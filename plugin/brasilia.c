@@ -189,7 +189,7 @@ static struct {
     Linhas l; char *versao; u32 base;                /* setores do ilha.img como distribuído: o que se monta vem depois */
     char *(*tex)[2]; int ntex; struct { int id, vista; } *vis; int nvis;
     char **cai, **como; int ncai; char **agua; int nagua; struct { int id; char *nome; } *mod; int nmod; Grupo *g; int ng;
-    struct { int exato; char *nome; long v; } *lim; int nlim;
+    struct { int exato, opcional; char *nome; long v; } *lim; int nlim;
 } D;
 #define MAIS(v, n) (v = realloc(v, ((n) + 1) * sizeof *v), v ? (void)0 : falha("memória insuficiente"), &v[(n)++])
 static void instrucoes(void) {
@@ -206,7 +206,7 @@ static void instrucoes(void) {
         else if (E("carro", 3)) { int k = D.nmod; MAIS(D.mod, D.nmod); D.mod[k].id = atoi(c[1]); D.mod[k].nome = c[2]; }
         else if (E("grupo", 5)) { Grupo *g = MAIS(D.g, D.ng); memset(g, 0, sizeof *g); g->nome = c[1]; for (int k = 0; k < 3; k++) g->o[k] = strtod(c[2 + k], 0); }
         else if (E("vaga", 10) && D.ng) { Grupo *g = &D.g[D.ng - 1]; Vaga *v = MAIS(g->v, g->n); v->m = atoi(c[1]); v->x = strtod(c[2], 0); v->y = strtod(c[3], 0); v->z = strtod(c[4], 0); v->g = strtod(c[5], 0); v->sobe = strtod(c[6], 0); v->lado = strtod(c[7], 0); v->c1 = atoi(c[8]); v->c2 = atoi(c[9]); }
-        else if (E("limite", 4)) { int k = D.nlim; MAIS(D.lim, D.nlim); D.lim[k].exato = c[1][0] == 'e'; D.lim[k].nome = c[2]; D.lim[k].v = atol(c[3]); }
+        else if (E("limite", 4)) { int k = D.nlim; MAIS(D.lim, D.nlim); D.lim[k].opcional = c[1][0] == 'o'; D.lim[k].exato = D.lim[k].opcional || c[1][0] == 'e'; D.lim[k].nome = c[2]; D.lim[k].v = atol(c[3]); }
         else if (*c[0]) falha("brasilia.dat: não conheço \"%s\"", c[0]);
     }
     if (!D.versao || !D.base || !D.ng) falha("brasilia.dat incompleto");
@@ -463,22 +463,29 @@ static int acerta_ini(Buf *b, Buf *s) {
         while (q > p && isspace((u8)q[-1])) q--; for (int k = 0; k < D.nlim; k++) if (strlen(D.lim[k].nome) == (size_t)(q - p) && !strncmp(p, D.lim[k].nome, q - p) && (onde[k] < 0 || (a && !ativa[k]))) { onde[k] = i; ativa[k] = a; }
     }
     for (int k = 0; k < D.nlim; k++) {
-        if (onde[k] < 0) { anota("o limit adjuster não tem a opção %s", D.lim[k].nome); return -1; }
+        if (onde[k] < 0) { anota("o limit adjuster não tem a opção %s%s", D.lim[k].nome, D.lim[k].opcional ? ", que é opcional" : ""); if (D.lim[k].opcional) continue; return -1; }
         char *v = strchr(l.l[onde[k]], '=') + 1, *f; long n = strtol(v, &f, 0); if (ativa[k] && (f == v ? !D.lim[k].exato : D.lim[k].exato ? n == D.lim[k].v : n >= D.lim[k].v)) continue;
         nova[onde[k]] = pega(100); snprintf(nova[onde[k]], 100, "%s = %ld", D.lim[k].nome, D.lim[k].v); anota("limit adjuster: \"%s\" passa a \"%s\"", l.l[onde[k]], nova[onde[k]]); muda++;
     }
     for (int i = 0; i < l.n; i++) linha(s, nova[i] ? nova[i] : l.l[i]);
     return muda;
 }
+/* A conversão total (até a 0.2.0) e a cópia de instalar_ilha.py já têm Brasília no gta.dat; na primeira nem existe mais San Andreas */
+static void outra_instalacao(void) {
+    Buf b = le(jogo, "data/gta.dat"); _strlwr((char *)b.p); char *p = (char *)b.p;
+    if (!strstr(p, "brasilia.img") && !strstr(p, "ilha.img")) return;
+    anota("o gta.dat do jogo já traz outra instalação de Brasília");
+    para(L"Esta pasta já tem outra instalação de Brasília, feita pelo INSTALAR.bat ou por uma cópia de testes, e esta versão não funciona por cima dela.\n\nUse um GTA San Andreas 1.0 com o mapa original.\n\nPara voltar a jogar a versão antiga aqui, tire a pasta do mod de dentro de modloader.");
+}
 static void limites(void) {
     static const char INI[] = "fastman92limitAdjuster_GTASA.ini", COPIA[] = "fastman92limitAdjuster_GTASA.ini.antes-de-brasilia"; wchar_t de[MAX_PATH], para_[MAX_PATH], t[600];
     if (!GetModuleHandleW(L"$fastman92limitAdjuster.asi") && !GetModuleHandleW(L"$fastman92limitAdjuster")) {
         anota("limit adjuster ausente");
-        para(L"Brasília precisa do fastman92 limit adjuster, e ele não abriu.\n\nPonha na pasta do jogo, ao lado do gta_sa.exe:\n  $fastman92limitAdjuster.asi\n  fastman92limitAdjuster_GTASA.ini\n  as DLLs que vêm com ele\n\nPara jogar sem Brasília, tire a pasta do mod de dentro de modloader.");
+        para(L"Brasília precisa do fastman92 limit adjuster, e ele não abriu.\n\nPonha na pasta do jogo, ao lado do gta_sa.exe:\n  $fastman92limitAdjuster.asi\n  as DLLs que vêm com ele\n\nPara jogar sem Brasília, tire a pasta do mod de dentro de modloader.");
     }
-    caminho(de, jogo, INI); if (GetFileAttributesW(de) == INVALID_FILE_ATTRIBUTES) para(L"Falta o arquivo fastman92limitAdjuster_GTASA.ini na pasta do jogo. Ele vem com o fastman92 limit adjuster.");
+    caminho(de, jogo, INI); if (GetFileAttributesW(de) == INVALID_FILE_ATTRIBUTES) para(L"Falta o arquivo fastman92limitAdjuster_GTASA.ini na pasta do jogo. O fastman92 limit adjuster deveria tê-lo criado. Veja se a pasta do jogo aceita gravação.");
     Buf b = le(jogo, INI), s = {0}; int n = acerta_ini(&b, &s);
-    if (n < 0) para(L"Esta versão do fastman92 limit adjuster não tem todas as opções de que Brasília precisa. Use a 7.7 ou uma mais nova.");
+    if (n < 0) para(L"Esta versão do fastman92 limit adjuster não tem todas as opções de que Brasília precisa. Use a 6.5 ou uma mais nova.");
     if (!n) return;
     swprintf(t, 600, L"Para caber no mapa, Brasília precisa mudar %d opções do fastman92 limit adjuster.\n\nO arquivo de agora fica guardado como\n%hs\n\nPosso mudar? O jogo vai fechar; depois é só abrir de novo.", n, COPIA);
     if (MessageBoxW(0, t, TITULO, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST) != IDYES) { anota("o jogador não quis mudar o limit adjuster"); para(L"Nada foi mudado. Sem essas opções o jogo não abre com Brasília.\n\nPara jogar sem ela, tire a pasta do mod de dentro de modloader."); }
@@ -540,6 +547,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD razao, LPVOID x) {
     GetModuleFileNameW(h, pasta, MAX_PATH); wchar_t *p = wcsrchr(pasta, '\\'); if (p) p[1] = 0; GetModuleFileNameW(0, jogo, MAX_PATH); p = wcsrchr(jogo, '\\'); if (p) p[1] = 0;
     if (setjmp(saida)) { anota("ERRO: %s", motivo); wchar_t m[400], t[700]; MultiByteToWideChar(CP_UTF8, 0, motivo, -1, m, 400); swprintf(t, 700, L"Não consegui preparar Brasília: %ls.\n\nPara jogar sem ela, tire a pasta do mod de dentro de modloader. Se o problema continuar, abra uma issue no GitHub com o arquivo Brasilia.log.", m); para(t); }
     registro = abre(pasta, "Brasilia.log", L"w"); if (!registro) sem_permissao("Brasilia.log"); instrucoes(); anota("Brasília %s", D.versao);
-    limites(); monta(); remendos(); espera_a_janela(); return TRUE;
+    outra_instalacao(); limites(); monta(); remendos(); espera_a_janela(); return TRUE;
 }
 #endif

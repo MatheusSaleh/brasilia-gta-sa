@@ -12,7 +12,7 @@ python -X utf8 conversor/validar_ilha.py "C:/jogos/GTA Brasilia Ilha" "$SA10"
 ```
 
 - **`$SA10`**: GTA San Andreas **1.0 US**, sem mods de mapa. O limit adjuster não funciona com o executável da Steam. O instalador reconhece a versão pelas assinaturas do executável e não faz downgrade.
-- **`$FLA`**: pasta com o [fastman92 limit adjuster](https://gtaforums.com/topic/733982-fastman92-limit-adjuster/) (`$fastman92limitAdjuster.asi` e o `.ini`), as DLLs que ele importa (na 7.7: `DllTricks.dll`, `MinHook.x86.dll`, `zlib1.dll`) e um carregador de ASI, como o `vorbisFile.dll` + `vorbisHooked.dll`. Tudo o que estiver nela vai para a cópia, então outros `.asi` podem ir junto.
+- **`$FLA`**: pasta com o [fastman92 limit adjuster](https://gtaforums.com/topic/733982-fastman92-limit-adjuster/) (`$fastman92limitAdjuster.asi` e o `.ini`), as DLLs que ele importa (na 6.5 e na 7.7: `DllTricks.dll`, `MinHook.x86.dll`, `zlib1.dll`) e um carregador de ASI, como o `vorbisFile.dll` + `vorbisHooked.dll`. Tudo o que estiver nela vai para a cópia, então outros `.asi` podem ir junto.
 
 O limit adjuster **não está no repositório nem no ZIP**: não confirmamos se a licença permite redistribuir. Sem uma das DLLs ele não abre e não avisa; o jogo cai ao ler o mapa. Por isso o instalador lê as dependências do `.asi` e para antes de copiar. Na primeira abertura o limit adjuster pode mostrar uma janela do autor dele, que é deste jeito mesmo.
 
