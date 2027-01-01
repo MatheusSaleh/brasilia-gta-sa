@@ -31,7 +31,7 @@ O compilador é o pacote `ziglang` do `requirements.txt`. Para testar no jogo, c
 
 Roda no `DllMain`, antes de o jogo ler o mapa, e segue `brasilia.dat`, que `modloader.py` gera a partir de `info.json` e `vagas.json`. A montagem leva cerca de 0,1 s e só se repete se o `gta3.img` ou os arquivos do mod mudarem (`montado.txt`). O registro fica em `Brasilia.log`.
 
-Antes de montar, ele confere o fastman92 limit adjuster. Se faltar alguma opção de `LIMITES`, pede permissão, guarda o `.ini` como `.antes-de-brasilia`, muda só essas linhas e fecha o jogo, porque o limit adjuster já leu o arquivo. Um limite maior que o nosso fica como está; os de `EXATOS` (tamanho do mundo) têm de ser iguais. Os de `OPCIONAIS` podem faltar: a 6.5, que é a mais fácil de achar para baixar, não tem `Fix crashes on newer systems`. O ZIP dela também não traz o `.ini`; o próprio limit adjuster o cria ao abrir.
+Antes de montar, ele confere o fastman92 limit adjuster. Se faltar alguma opção de `LIMITES`, pede permissão, guarda o `.ini` como `.antes-de-brasilia` (ou `-2`, `-3`..., se já houver uma cópia), muda só essas linhas e fecha o jogo, porque o limit adjuster já leu o arquivo. Um limite maior que o nosso fica como está; os de `EXATOS` (tamanho do mundo) têm de ser iguais. Os de `OPCIONAIS` podem faltar: a 6.5, que é a mais fácil de achar para baixar, não tem `Fix crashes on newer systems`. O ZIP dela também não traz o `.ini`; o próprio limit adjuster o cria ao abrir.
 
 Antes disso, ele olha o `gta.dat` do jogo. Se Brasília já estiver lá, a pasta é a conversão total ou uma cópia de `instalar_ilha.py`, e o plugin explica e fecha o jogo.
 
@@ -46,6 +46,7 @@ A lógica de montagem existe duas vezes: em C no plugin e em Python em `instalar
 - **Open Limit Adjuster:** derruba o jogo junto com o fastman92. O plugin avisa quando o jogo pede o ícone da janela. `CreateWindowExA` não serve para isso, porque os mods de modo janela trocam o mesmo ponto.
 - **SilentPatch** já aplica o nosso remendo do mouse. O registro diz "já estava aplicado".
 - **Desinstalar** exige voltar o `.ini` do limit adjuster: sem o mod, um mundo de 24 km deixa San Andreas com rotas e radar nos lugares errados.
+- **Mapas maiores:** se o `.ini` já tem um mundo maior que o nosso, é de outro mapa, e o plugin para sem mudá-lo. A 0.3.0 o encolhia. O Project Eagle tem versão própria: [PROJECT-EAGLE.md](PROJECT-EAGLE.md).
 
 ## Falta
 

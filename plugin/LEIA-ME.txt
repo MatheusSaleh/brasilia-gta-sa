@@ -44,6 +44,7 @@ SE ALGO DER ERRADO
    (DllTricks.dll, MinHook.x86.dll, zlib1.dll) ao lado do gta_sa.exe.
  - O Open Limit Adjuster não funciona junto com o fastman92. Tire o
    III.VC.SA.LimitAdjuster.asi.
+ - O Project Eagle tem um ZIP próprio, na mesma página. Este não serve nele.
  - Outros mods que mudam o tamanho do mapa, as rotas ou o radar inteiro
    podem não funcionar junto com este.
  - Conte o problema em uma issue no GitHub e mande os arquivos

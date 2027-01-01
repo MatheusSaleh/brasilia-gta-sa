@@ -1,4 +1,5 @@
 """build/mod -> build/mod-ilha: a mesma Brasília, deslocada para uma ilha a leste de San Andreas, com costa, radar e rotas do mundo grande.
+Com --eagle, build/mod-eagle: a ilha no mapa do Project Eagle (mundo.py).
 
 Rode depois de converter.py. Não lê arquivos do GTA: o que vem do jogo é montado na instalação (instalar_ilha.py). Veja docs/ILHA.md."""
 import json, os, re, shutil, struct, sys
@@ -6,10 +7,9 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import costa, radar, rw
-from instalar_ilha import MAR, MUNDO, NR, ROTA_OU_RADAR, bloco_novo, fla4, indice, nome_de
-R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DE = R + '/build/mod/'; PARA = R + '/build/mod-ilha/'; U = struct.unpack_from
-DX, DY, DZ = 6750, -750, 4  # múltiplos de 750, o lado do bloco de rota. A cidade tem chão a -1 m, e o mar do GTA fica em 0: daí os 4 m
-ID0 = 20000                 # San Andreas usa ids abaixo de 20000
+from instalar_ilha import NR, ROTA_OU_RADAR, bloco_novo, fla4, indice, nome_de
+from mundo import DX, DY, DZ, ID0, MAR, MUNDO, PASTA
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DE = R + '/build/mod/'; PARA = f'{R}/build/{PASTA}/'; U = struct.unpack_from
 LAGO = 1450, -900, 2600, 2300, -.8      # coordenadas da cidade, como em instalar.mapa
 ZONA = -2700, -2500, -100, 2800, 2500, 900
 AVIAO = 593  # Dodo
@@ -50,7 +50,7 @@ def ilha():
                 for i in range(q): struct.pack_into('<i', b, a + 40 * i + 28, id_de(U('<i', b, a + 40 * i + 28)[0]))
             elif nome.endswith('.col'):
                 b, k = costa.tira_muro(b, origem); n['muro'] += k; b = bytearray(b); i = 0
-                while b[i:i + 3] == b'COL': struct.pack_into('<H', b, i + 30, id_de(U('<H', b, i + 30)[0], bytes(b[i + 8:i + 30]).split(b'\0')[0].decode('latin1'))); i += 8 + U('<I', b, i + 4)[0]
+                while b[i:i + 3] == b'COL': struct.pack_into('<H', b, i + 30, 0xFFFF & id_de(U('<H', b, i + 30)[0], bytes(b[i + 8:i + 30]).split(b'\0')[0].decode('latin1'))); i += 8 + U('<I', b, i + 4)[0]
             files.append((nome, bytes(b)))
     files += mapa_do_radar(); rw.write_img(PARA + 'ilha.img', files); shutil.copyfile(DE + 'vagas.json', PARA + 'vagas.json')
     info = json.load(open(DE + 'info.json')); info.update(patrimonio=[], objs=len(novo) + len(linhas),  # sem o contador de danos: ele mora no main.scm, que a ilha não muda

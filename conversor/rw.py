@@ -67,7 +67,7 @@ def col3(name, mid, lo, hi, boxes, verts, faces, fsurf):
                 q = verts[faces[a:a + 40]].reshape(-1, 3); gs.append(S('<6fHH', *q.min(0), *q.max(0), a, min(a + 40, len(faces)) - 1))
             body += b''.join(gs) + S('<I', len(gs)); flags |= 8
         of = base + len(body); f = np.zeros(len(faces), [('v', '<u2', 3), ('m', 'u1'), ('l', 'u1')]); f['v'] = faces; f['m'] = fsurf; f['l'] = 0xFF; body += f.tobytes()
-    h = S('<22sH', name.encode()[:21], mid) + S('<10f', *lo, *hi, *c, r) + S('<HHHBBI6I', 0, len(boxes), len(faces), 0, 0, flags, 0, ob, 0, ov, of, 0) + S('<3I', 0, 0, 0)
+    h = S('<22sH', name.encode()[:21], mid & 0xFFFF) + S('<10f', *lo, *hi, *c, r) + S('<HHHBBI6I', 0, len(boxes), len(faces), 0, 0, flags, 0, ob, 0, ov, of, 0) + S('<3I', 0, 0, 0)
     d = h + body; return b'COL3' + S('<I', len(d)) + d
 
 def vazio(name):

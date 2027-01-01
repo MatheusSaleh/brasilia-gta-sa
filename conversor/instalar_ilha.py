@@ -9,8 +9,8 @@ Só usa a biblioteca padrão do Python. Os formatos e as decisões estão em doc
 import argparse, json, os, re, shutil, struct, sys, zlib
 import instalar as I
 from instalar import Erro, junta_img
+from mundo import MAR, MUNDO
 P, U = struct.pack, struct.unpack_from
-MUNDO = 24000              # lado do mundo, em metros; San Andreas fica nos 6.000 do meio
 NA, NR = MUNDO // 750, MUNDO // 500  # blocos de rota (750 m) e de radar (500 m) por lado
 PASTA = b'GTA Brasilia Ilha'  # saves e configurações próprios, em Documentos
 FLA = '$fastman92limitAdjuster.asi', 'fastman92limitAdjuster_GTASA.ini'
@@ -47,9 +47,8 @@ def bloqueios(b):
         a, = U('<H', b, o)
         if a < 64: struct.pack_into('<H', b, o, bloco_novo(a))
     return bytes(b)
-MAR = 115, 137, 172  # cor do mar no mapa do jogo. Nenhum dos 144 blocos dele é só mar: os da borda têm terra
 def bloco_de_mar():
-    """Radar liso, na cor do mar, para o oceano em volta das terras."""
+    """Radar liso, na cor do mar, para o oceano em volta das terras. Nenhum dos 144 blocos do jogo é só mar: os da borda têm terra."""
     niveis = [I.fecha_dxt([[(*MAR, 255)] * k] * k, False) for k in (16, 8, 4)]
     return I.txd([I.bloco(0x15, I.bloco(1, P('<II', 9, 0x1106) + b'radar'.ljust(64, b'\0') + P('<I4sHHBBBB', 0x8200, b'DXT1', 16, 16, 16, len(niveis), 4, 8) + b''.join(P('<I', len(v)) + v for v in niveis)) + I.bloco(3, b''))])
 def radar_novo(i): return i % 12 + NR // 2 - 6 + NR * (i // 12 + NR // 2 - 6)
