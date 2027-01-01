@@ -1,2 +1,3 @@
 numpy
 pillow
+ziglang==0.17.1

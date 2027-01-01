@@ -1,6 +1,6 @@
 # Brasília como ilha
 
-San Andreas inteira, com as missões, e Brasília a leste, alcançada de avião. É o caminho que o autor escolheu para substituir a conversão total. Enquanto a ilha não alcança tudo o que a conversão faz, as duas instalações existem, e a da conversão não mudou.
+San Andreas inteira, com as missões, e Brasília a leste, alcançada de avião. É o caminho que o autor escolheu para substituir a conversão total, que parou na 0.2.0. Para o jogador, a ilha vai pelo Mod Loader ([MODLOADER.md](MODLOADER.md)). O instalador em Python descrito aqui cria uma cópia completa para testes e serve de referência para o plugin.
 
 ## Gerar e instalar
 
@@ -81,5 +81,4 @@ Bloco vazio: cabeçalho com zeros e `EOF\0`. Um bloco com nós e sem ligações 
 - Hospital, delegacia e ponto de salvamento em Brasília. Hoje quem morre lá volta em Los Santos.
 - Céu de Brasília: é o de San Andreas.
 - Textura da costa, repetitiva de perto.
-- Pacote para jogadores (`pacote.py`), que depende da licença do limit adjuster e de explicar a versão 1.0.
 - Missões do Supremo Motorista ([SUPREMO-NO-GTA.md](SUPREMO-NO-GTA.md)): o plano supõe o `main.scm` vazio da conversão e precisa ser revisto.

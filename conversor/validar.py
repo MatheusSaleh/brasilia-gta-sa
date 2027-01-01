@@ -14,6 +14,8 @@ def walk(b, o, e, path=()):
         if t in (0x10, 0xE, 0x1A, 0xF, 0x14, 8, 7, 6, 3, 0x16, 0x15): yield from walk(b, o + 12, o + 12 + s, path + (t,))
         o += 12 + s
 B = img(D + '/models/brasilia.img'); G = img(D + '/models/gta3.img'); I = img(D + '/models/gta_int.img')
+seq = list(B[1].values()); q = sum(a[0] + a[1] != b[0] for a, b in zip(seq, seq[1:]))  # o motor lê vizinhos do índice de uma vez
+if q: err.append(('brasilia.img', f'{q} arquivos fora da sequência do índice'))
 tex = {}
 for n in B[1]:
     if n.endswith('.txd'):

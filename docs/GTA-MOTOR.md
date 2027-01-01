@@ -117,12 +117,13 @@ O instalador remenda estes trechos nos dois executáveis:
 - **DFF/TXD:** RenderWare `0x1803FFFF`. Cores da noite na extensão `0x253F2F9`. Texturas DXT1/DXT5.
 - **COL3:** os deslocamentos contam a partir do byte 4 do bloco. Acima de 80 faces, exige grupos de faces. Coordenadas em 1/128 m.
 - **IPL binário (`bnry`):** cabeçalho de 0x4C bytes, com o número de instâncias no byte 4, o de geradores de carros no 0x14, o início das instâncias no 0x1C e o dos geradores no 0x3C, e 40 bytes por instância: posição, quatérnio, id, interior/flags e LOD, que é a linha do modelo distante no IPL de texto. Cada gerador tem 48 bytes: posição, rumo em radianos, modelo, duas cores, opções, alarme, porta trancada e atrasos. O nome precisa ser `<IPL de texto>_streamN.ipl`. O limite é de 256 IPLs, porque o índice cabe em um byte.
-- **IMG:** `VER2`, com setores de 2.048 bytes.
+- **IMG:** `VER2`, com setores de 2.048 bytes. A ordem dos dados no disco tem de ser a do índice (veja "Arquivos vizinhos").
 - **nodesN.dat:** 64 áreas de 750 m. Cada trecho aponta para o nó de endereço menor.
 - **main.scm:** o código principal começa no byte 55.976. O arquivo é da Rockstar: só o alteramos na máquina do jogador.
 
 ## Armadilhas já pagas
 
+- **Arquivos vizinhos no IMG:** o motor lê de uma vez arquivos seguidos no índice (`m_NextIndexOnCd`) e supõe que também são seguidos no disco, sem buracos. Trocar um arquivo por outro no fim do IMG, ou repetir o setor de um arquivo em vários nomes, entrega ao vizinho os dados errados. Com o limit adjuster isso apareceu como "Path index 436, EOF expected". `instalar.junta_img` regrava tudo em sequência, e os validadores conferem. A 0.2.0 saiu com 6 quebras dessas no `brasilia.img`.
 - **Textura do jogo cintilando:** muitas texturas do `gta3.img` têm um nível só. Repetidas numa fachada, cintilam ao longe. O instalador cria os mipmaps que faltam.
 - **TXD pai em cadeia:** `TxdStoreFindCB` sobe pelos pais recursivamente e o streaming pede todos, então `txdp` pode ter mais de um nível.
 - **Buraco entre células:** se um triângulo grande passa da borda da célula, o modelo distante de uma não encosta no próximo da vizinha enquanto ele carrega. Corte na borda.

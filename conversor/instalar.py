@@ -77,6 +77,23 @@ def arquivos_img(caminho, nomes):
             n = x[8:].split(b'\0')[0].decode('latin1').lower()
             if n in nomes: o, k = struct.unpack_from('<IH', x); f.seek(o * 2048); r[n] = f.read(k * 2048)
     return r
+def junta_img(origem, destino, troca, novos=(), vagos=()):
+    """Copia um IMG, trocando o conteúdo dos arquivos de `troca` ({nome: bytes}) e acrescentando `novos` ([(nome, bytes)]).
+
+    Os `vagos` saem de onde estavam e vão para o fim do índice, sem conteúdo. A ordem no disco é sempre a do índice, sem buracos nem
+    trechos em comum: o motor lê de uma vez arquivos vizinhos no índice, supondo que estejam em sequência, e pegaria dados trocados."""
+    fora = set(vagos)
+    with open(origem, 'rb') as f, open(destino, 'wb') as s:
+        q = [(x[8:].split(b'\0')[0].decode('latin1').lower(), *struct.unpack_from('<IH', x), x[8:]) for x in [f.read(32) for _ in range(struct.unpack('<4sI', f.read(8))[1])]]
+        q = [x for x in q if x[0] not in fora]; pos = (8 + 32 * (len(q) + len(novos) + len(vagos)) + 2047) // 2048; s.seek(pos * 2048); ent = []
+        def poe(nome, d):
+            nonlocal pos
+            t = (len(d) + 2047) // 2048; s.write(d.ljust(t * 2048, b'\0')); ent.append(P('<IHH24s', pos, t, 0, nome)); pos += t
+        for n, o, t, nome in q:
+            if n in troca: poe(nome, troca[n])
+            else: f.seek(o * 2048); poe(nome, f.read(t * 2048))
+        for n, d in novos: poe(n.encode(), d)
+        ent += [P('<IHH24s', pos, 0, 0, n.encode()) for n in vagos]; s.seek(0); s.write(P('<4sI', b'VER2', len(ent)) + b''.join(ent))
 def texturas_de(b):
     """Texturas de um TXD: nome -> (fmt, fcc, largura, altura, bits, tipo, opções, níveis)."""
     r = {}
@@ -264,12 +281,7 @@ def mapa(feitos, tabelas):
                 keep.append(x)
         with open(f'{DST}/models/{n}', 'r+b') as f: f.write(P('<4sI', b'VER2', len(keep)) + b''.join(keep) + b'\0' * 32 * (c - len(keep)))
     # 3) mapa pronto, com radar e rotas
-    shutil.copyfile(MOD + 'brasilia.img', f'{DST}/models/brasilia.img')
-    with open(f'{DST}/models/brasilia.img', 'r+b') as f:  # o que é feito com recursos do jogo entra no fim, no lugar dos arquivos vazios que o mapa traz
-        n = struct.unpack('<4sI', f.read(8))[1]; indice = [f.read(32)[8:].split(b'\0')[0].decode('latin1') for _ in range(n)]; f.seek(0, 2); o = f.tell() // 2048
-        for k, nome in enumerate(indice):
-            if nome not in feitos: continue
-            d = feitos[nome]; t = (len(d) + 2047) // 2048; f.seek(o * 2048); f.write(d.ljust(t * 2048, b'\0')); f.seek(8 + 32 * k); f.write(P('<IH', o, t)); o += t
+    junta_img(MOD + 'brasilia.img', f'{DST}/models/brasilia.img', feitos)  # o que é feito com recursos do jogo entra no lugar dos arquivos vazios que o mapa traz
     # 4) água: Lago Paranoá e a borda do mapa no mesmo nível
     q = lambda x0, y0, x1, y1: '    '.join(f'{x:.1f} {y:.1f} -0.80000 0.00000 0.00000 0.10000 0.10000' for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1))) + '  1'
     w = 'processed\n' + '\n'.join(q(*r) for r in ((1450, -900, 2600, 2300), (2600, -3000, 3000, 3000), (-3000, -3000, -2500, 3000), (-2500, 2300, 2600, 3000), (-2500, -3000, 2600, -2300))) + '\n'

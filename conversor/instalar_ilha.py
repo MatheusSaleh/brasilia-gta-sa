@@ -8,7 +8,7 @@ Só usa a biblioteca padrão do Python. Os formatos e as decisões estão em doc
 """
 import argparse, json, os, re, shutil, struct, sys, zlib
 import instalar as I
-from instalar import Erro
+from instalar import Erro, junta_img
 P, U = struct.pack, struct.unpack_from
 MUNDO = 24000              # lado do mundo, em metros; San Andreas fica nos 6.000 do meio
 NA, NR = MUNDO // 750, MUNDO // 500  # blocos de rota (750 m) e de radar (500 m) por lado
@@ -47,35 +47,24 @@ def bloqueios(b):
         a, = U('<H', b, o)
         if a < 64: struct.pack_into('<H', b, o, bloco_novo(a))
     return bytes(b)
+MAR = 115, 137, 172  # cor do mar no mapa do jogo. Nenhum dos 144 blocos dele é só mar: os da borda têm terra
+def bloco_de_mar():
+    """Radar liso, na cor do mar, para o oceano em volta das terras."""
+    niveis = [I.fecha_dxt([[(*MAR, 255)] * k] * k, False) for k in (16, 8, 4)]
+    return I.txd([I.bloco(0x15, I.bloco(1, P('<II', 9, 0x1106) + b'radar'.ljust(64, b'\0') + P('<I4sHHBBBB', 0x8200, b'DXT1', 16, 16, 16, len(niveis), 4, 8) + b''.join(P('<I', len(v)) + v for v in niveis)) + I.bloco(3, b''))])
 def radar_novo(i): return i % 12 + NR // 2 - 6 + NR * (i // 12 + NR // 2 - 6)
 
 # --- arquivos IMG -----------------------------------------------------------------------------------------------------
 ROTA_OU_RADAR = re.compile(r'nodes\d+\.dat|radar\d+\.txd')
 nome_de = lambda x: x[8:].split(b'\0')[0].decode('latin1').lower()
 def indice(f): return [f.read(32) for _ in range(struct.unpack('<4sI', f.read(8))[1])]
-def junta_img(origem, destino, troca, novos):
-    """Copia um IMG, trocando o conteúdo dos arquivos de `troca` e acrescentando os de `novos` ([(nome, bytes)])."""
-    with open(origem, 'rb') as f, open(destino, 'wb') as s:
-        q = indice(f); f.seek(0, 2); fim = f.tell() // 2048; ini = min(U('<I', x)[0] for x in q); cab = (8 + 32 * (len(q) + len(novos)) + 2047) // 2048; anda = cab - ini
-        ent = []; dados = []; pos = fim + anda; pronto = {}
-        def poe(nome, d):
-            nonlocal pos
-            if d not in pronto: pronto[d] = pos, (len(d) + 2047) // 2048; dados.append(d); pos += pronto[d][1]  # os blocos vazios e o mar são um só
-            ent.append(P('<IHH24s', *pronto[d], 0, nome.encode()))
-        for x in q:
-            o, t = U('<IH', x)
-            if nome_de(x) in troca: poe(nome_de(x), troca[nome_de(x)])
-            else: ent.append(P('<IH', o + anda, t) + x[6:])
-        for n, d in novos: poe(n, d)
-        s.write((P('<4sI', b'VER2', len(ent)) + b''.join(ent)).ljust(cab * 2048, b'\0')); f.seek(ini * 2048); shutil.copyfileobj(f, s, 1 << 22); s.seek((fim + anda) * 2048)
-        for d in dados: s.write(d.ljust((len(d) + 2047) // 2048 * 2048, b'\0'))
 def mundo(sa, da_ilha):
     """Rotas e radar de todo o mundo grande que não vieram com o mapa da ilha: [(nome, bytes)]."""
     with open(sa + '/models/gta3.img', 'rb') as f:
         r = {}
         for x in indice(f):
             if ROTA_OU_RADAR.fullmatch(nome_de(x)): o, t = U('<IH', x); f.seek(o * 2048); r[nome_de(x)] = f.read(t * 2048)
-    rotas = {bloco_novo(a): fla4(r[f'nodes{a}.dat']) for a in range(64)}; radar = {radar_novo(i): r[f'radar{i:02d}.txd'] for i in range(144)}; mar = r['radar00.txd']  # canto noroeste do mapa: só água
+    rotas = {bloco_novo(a): fla4(r[f'nodes{a}.dat']) for a in range(64)}; radar = {radar_novo(i): r[f'radar{i:02d}.txd'] for i in range(144)}; mar = bloco_de_mar()
     t = [(f'nodes{a}.dat', rotas.get(a, BLOCO_VAZIO)) for a in range(NA * NA)] + [(f'radar{i:02d}.txd', radar.get(i, mar)) for i in range(NR * NR)]
     return [q for q in t if q[0] not in da_ilha]
 

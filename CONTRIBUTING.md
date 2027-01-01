@@ -21,13 +21,15 @@ export SM_DIR="C:/caminho/supremo-motorista"
 SA="C:/caminho/Grand Theft Auto San Andreas"
 (cd exporter && node "$SM_DIR/node_modules/vite/bin/vite.js" build --config vite.config.mjs && node run.mjs)
 python -X utf8 conversor/converter.py "$SA"
-python -X utf8 conversor/instalar.py --jogo "$SA" --destino "C:/jogos/GTA Brasilia"
-python -X utf8 conversor/validar.py "C:/jogos/GTA Brasilia"
+python -X utf8 conversor/ilha.py
+python -X utf8 conversor/modloader.py
 ```
+
+O mod fica em `build/modloader/Brasilia`. Copie essa pasta para o `modloader/` de uma **cópia** do GTA 1.0 US com Mod Loader e fastman92 limit adjuster. [docs/MODLOADER.md](docs/MODLOADER.md) explica como conferir.
 
 Se o exportador disser "tempo esgotado", aumente o limite: `LIMITE_S=180 node run.mjs`. Se ele não achar o navegador, defina `NAVEGADOR` com o caminho do executável.
 
-Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conversor: copie a pasta `mod` do ZIP de Releases para `build/mod`.
+Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conversor: copie a pasta `mod` do ZIP da [versão 0.2.0](https://github.com/MatheusSaleh/brasilia-gta-sa/releases/tag/v0.2.0) para `build/mod`.
 
 ## Onde fica cada parte
 
@@ -52,6 +54,8 @@ Para mexer só no mod, sem mudar a cidade, dá para pular o exportador e o conve
 | `conversor/instalar.py` | copia o jogo e aplica o mod; também muda água, céu e início do jogo e monta, com arquivos do próprio jogo, o TXD de texturas e os carros parados vistos de longe |
 | `conversor/ilha.py`, `costa.py` | deslocam a cidade pronta para uma ilha a leste de San Andreas, com costa, radar e rotas ([docs/ILHA.md](docs/ILHA.md)) |
 | `conversor/instalar_ilha.py`, `validar_ilha.py` | instalam a ilha num GTA 1.0 com San Andreas intacta e conferem o resultado |
+| `plugin/brasilia.c` | `Brasilia.asi`: monta no jogo, com os arquivos do jogador, o que não pode ir no ZIP ([docs/MODLOADER.md](docs/MODLOADER.md)) |
+| `conversor/modloader.py`, `validar_modloader.py` | compilam o plugin e montam a pasta do Mod Loader; comparam o que ele monta com `instalar_ilha.py` |
 | `conversor/validar.py` | confere a cópia instalada e os limites do motor |
 | `conversor/diagnostico.py` | mede postes fora do lugar, ruas no escuro, objetos flutuando, degraus, ladeiras bruscas e faces de colisão sem área |
 | `conversor/batidas.py` | dirige sozinho, ou acompanha quem dirige, e anota as batidas sem causa visível |
@@ -76,10 +80,10 @@ Para repetir os trajetos automáticos, acrescente `volta` ao comando de instala�
 
 ## Pull requests
 
-- Rode `validar.py` e abra o jogo antes de enviar. Diga o que você testou e em qual versão do GTA.
+- Rode a verificação da tabela do [AGENTS.md](AGENTS.md) e abra o jogo antes de enviar. Diga o que você testou e em qual versão do GTA.
 - **Nunca envie arquivos do GTA**, originais ou modificados: executável, `gta3.img`, `main.scm`, textos, sons ou texturas.
 - Não envie modelos de outros mods sem autorização e licença registradas em `CREDITS.md`.
 
 ## Publicar uma versão
 
-Atualize `VERSAO`, gere o mapa, rode `python conversor/pacote.py` e anexe o ZIP de `build/` a uma nova Release.
+Atualize `VERSAO`, gere o mapa, rode `ilha.py`, `validar_modloader.py` e `pacote.py`, instale a partir do ZIP num jogo limpo e anexe o ZIP de `build/` a uma nova Release.
