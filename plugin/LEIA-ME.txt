@@ -1,0 +1,53 @@
+BRASÍLIA NO GTA SAN ANDREAS - versão VERSAO
+https://github.com/MatheusSaleh/brasilia-gta-sa
+
+Uma ilha com Brasília a leste de San Andreas. O jogo e as missões continuam
+iguais. Para chegar lá, pegue o Dodo no aeroporto de Los Santos e voe para
+leste. Há outro Dodo na pista de Brasília, para voltar.
+
+
+O QUE VOCÊ PRECISA
+
+ - GTA San Andreas clássico de PC, versão 1.0 US (gta_sa.exe). A versão da
+   Steam precisa antes de um downgrade. A Definitive Edition não serve.
+ - Mod Loader 0.3.7 ou mais novo:
+   https://github.com/thelink2012/modloader/releases
+ - fastman92 limit adjuster 7.7 ou mais novo, com as DLLs que vêm com ele:
+   https://gtaforums.com/topic/733982-fastman92-limit-adjuster/
+ - Um carregador de ASI (Silent's ASI Loader ou parecido).
+
+
+INSTALAR
+
+ 1. Extraia este ZIP na pasta do jogo. Tudo vai para modloader\Brasilia.
+ 2. Abra o jogo. Na primeira vez, o mod pergunta se pode ajustar o
+    limit adjuster. Responda Sim: o jogo fecha.
+ 3. Abra de novo e comece um jogo novo.
+
+Saves antigos podem não funcionar com o mapa maior. Guarde uma cópia deles
+(Documentos\GTA San Andreas User Files) antes de salvar por cima.
+
+
+DESINSTALAR
+
+ 1. Apague a pasta modloader\Brasilia.
+ 2. Na pasta do jogo, apague fastman92limitAdjuster_GTASA.ini e tire o
+    ".antes-de-brasilia" do nome da cópia guardada. Sem isso, o radar e o
+    trânsito de San Andreas ficam errados.
+
+
+SE ALGO DER ERRADO
+
+ - "O limit adjuster não abriu": falta o .asi, o .ini ou uma DLL dele
+   (DllTricks.dll, MinHook.x86.dll, zlib1.dll) ao lado do gta_sa.exe.
+ - O Open Limit Adjuster não funciona junto com o fastman92. Tire o
+   III.VC.SA.LimitAdjuster.asi.
+ - Outros mods que mudam o tamanho do mapa, as rotas ou o radar inteiro
+   podem não funcionar junto com este.
+ - Conte o problema em uma issue no GitHub e mande os arquivos
+   modloader\Brasilia\Brasilia.log e modloader\modloader.log.
+
+
+Projeto de fã, gratuito e sem ligação com a Rockstar Games ou a Take-Two.
+O mod não traz arquivos do GTA: o Brasilia.asi monta parte do mapa com os do
+seu jogo e só grava dentro da pasta do mod. O código está no GitHub.

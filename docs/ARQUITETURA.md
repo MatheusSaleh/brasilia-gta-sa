@@ -130,4 +130,6 @@ Lê `roads` e gera nós de carro e de pedestre em 64 arquivos. A altura vem da s
 
 ## 4. Pacote (`conversor/pacote.py`)
 
-Junta `build/mod`, `instalar.py`, `INSTALAR.bat` e o Python oficial embutido. A versão vem do arquivo `VERSAO`.
+Junta a pasta do Mod Loader, montada por `modloader.py` a partir da ilha, e o `plugin/LEIA-ME.txt`. A versão vem do arquivo `VERSAO`. Quem monta no jogo o que depende dos arquivos da Rockstar é o plugin ([MODLOADER.md](MODLOADER.md)).
+
+A conversão total parou na 0.2.0. `instalar.py` continua no repositório para testes e porque a ilha usa as funções dele.

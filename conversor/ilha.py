@@ -6,7 +6,7 @@ import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import costa, radar, rw
-from instalar_ilha import MUNDO, NR, ROTA_OU_RADAR, bloco_novo, fla4, indice, nome_de
+from instalar_ilha import MAR, MUNDO, NR, ROTA_OU_RADAR, bloco_novo, fla4, indice, nome_de
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); DE = R + '/build/mod/'; PARA = R + '/build/mod-ilha/'; U = struct.unpack_from
 DX, DY, DZ = 6750, -750, 4  # múltiplos de 750, o lado do bloco de rota. A cidade tem chão a -1 m, e o mar do GTA fica em 0: daí os 4 m
 ID0 = 20000                 # San Andreas usa ids abaixo de 20000
@@ -60,6 +60,9 @@ def ilha():
     print(f'{len(novo)} modelos nos ids {ID0} a {ID0 + len(novo) - 1}, {len(linhas)} da costa; instâncias em texto {n["texto"]}, binárias {n["binárias"]}; {n["carros"]} vagas; {n["muro"]} faces do muro retiradas; ilha.img {len(files)} arquivos, {os.path.getsize(PARA + "ilha.img") // 2**20} MiB')
 def mapa_do_radar():
     """Os blocos de radar da ilha. O desenho da cidade não casa com a grade de 500 m do mundo, então entra numa folha maior, recuado."""
-    im = radar.draw(); T = im.width // 12; oeste, norte = DX - 3000 + MUNDO // 2, MUNDO // 2 - (DY + 3000); folha = Image.new('RGB', (T * 13, T * 13), im.getpixel((2, 2))); folha.paste(im, (oeste % 500 * T // 500, norte % 500 * T // 500))
+    im = np.array(radar.draw().convert('RGB')); mar = (im == im[2, 2]).all(-1); im[mar] = MAR; T = im.shape[0] // 12  # a água na cor do mar de San Andreas, para não haver emenda
+    y, x = (np.flatnonzero(~mar.all(e)) for e in (1, 0))  # a moldura de um ponto é o muro invisível do limite, que a ilha não tem
+    im[y[0]] = im[y[0] + 1]; im[y[-1]] = im[y[-1] - 1]; im[:, x[0]] = im[:, x[0] + 1]; im[:, x[-1]] = im[:, x[-1] - 1]; im = Image.fromarray(im)
+    oeste, norte = DX - 3000 + MUNDO // 2, MUNDO // 2 - (DY + 3000); folha = Image.new('RGB', (T * 13, T * 13), im.getpixel((2, 2))); folha.paste(im, (oeste % 500 * T // 500, norte % 500 * T // 500))
     return [(f'radar{oeste // 500 + i + NR * (norte // 500 + j):02d}.txd', rw.txd([rw.tex_native('radar', folha.crop((i * T, j * T, i * T + T, j * T + T)), False)])) for j in range(13) for i in range(13)]
 if __name__ == '__main__': ilha()

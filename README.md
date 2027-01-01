@@ -1,6 +1,6 @@
 # Brasília no GTA San Andreas
 
-Mod que troca o mapa de San Andreas por uma Brasília condensada: Esplanada, Congresso, Catedral, Ponte JK, Torre de TV, Eixão, superquadras e Lago Paranoá, com trânsito e pedestres.
+Mod que acrescenta ao GTA San Andreas uma ilha com Brasília condensada: Esplanada, Congresso, Catedral, Ponte JK, Torre de TV, Eixão, superquadras e Lago Paranoá, com trânsito, pedestres e polícia. San Andreas e as missões continuam no lugar. Para chegar lá, pegue um avião em Los Santos e voe para leste.
 
 ![Congresso Nacional visto da Esplanada](docs/congresso.jpg)
 
@@ -8,39 +8,53 @@ Mod que troca o mapa de San Andreas por uma Brasília condensada: Esplanada, Con
 |---|---|---|
 | ![](docs/catedral.jpg) | ![](docs/eixo-monumental.jpg) | ![](docs/noite.jpg) |
 
-*English: a total-conversion map mod that puts a condensed Brasília into the classic GTA San Andreas (PC). Download the ZIP from Releases, extract it and run `INSTALAR.bat`. You need your own copy of the game.*
+*English: adds a condensed Brasília as an island east of San Andreas, for the classic PC game (1.0 US). San Andreas and its missions stay. Install with Mod Loader: extract the ZIP from Releases into the game folder. It also requires fastman92 limit adjuster 7.7. You need your own copy of the game.*
 
 ## Instalar
 
-Você precisa do **GTA San Andreas clássico de PC** (a Definitive Edition não serve), de Windows 64 bits e de uns 6 GB livres.
+Você precisa de uns 600 MB livres e de:
+
+- **GTA San Andreas clássico de PC, versão 1.0 US** (`gta_sa.exe`). A versão da Steam precisa antes de um downgrade. A Definitive Edition não serve.
+- **[Mod Loader](https://github.com/thelink2012/modloader/releases)** 0.3.7 ou mais novo.
+- **[fastman92 limit adjuster](https://gtaforums.com/topic/733982-fastman92-limit-adjuster/)** 7.7 ou mais novo, com as DLLs que vêm com ele. O jogo original não aceita um mapa deste tamanho.
+- Um carregador de ASI, que o Mod Loader e o limit adjuster também pedem.
+
+Depois:
 
 1. Baixe `brasilia-gta-sa-<versão>.zip` em [Releases](https://github.com/MatheusSaleh/brasilia-gta-sa/releases). O botão "Code > Download ZIP" traz só o código, sem o mapa.
-2. Extraia o ZIP inteiro.
-3. Abra `INSTALAR.bat`. Ele procura o jogo na Steam e pergunta onde criar a cópia e como carregar o mapa.
-4. Na pasta da cópia, abra o executável do jogo e escolha **Start Game**.
+2. Extraia o ZIP na pasta do jogo. O mod fica em `modloader\Brasilia`.
+3. Abra o jogo. Na primeira vez, o mod pergunta se pode ajustar o limit adjuster. Responda **Sim**: o jogo fecha.
+4. Abra de novo e comece um **jogo novo**. Há um Dodo no aeroporto de Los Santos e outro em Brasília, para a volta.
 
-O instalador trabalha numa cópia: o seu GTA original não é alterado, e a cópia usa saves e configurações próprios, em `Documentos\GTA Brasilia User Files`. Para desinstalar, apague a pasta da cópia.
+O mod grava só na própria pasta e, com a sua permissão, no `.ini` do limit adjuster. Ele monta parte do mapa com as texturas e os modelos do seu jogo, por isso traz um `Brasilia.asi`. O arquivo não tem assinatura digital, e o antivírus pode avisar. O código está em [plugin/brasilia.c](plugin/brasilia.c).
 
-Como o arquivo não tem assinatura digital, o Windows pode mostrar um aviso. O código do instalador está em [conversor/instalar.py](conversor/instalar.py).
+Um save do começo do jogo, feito sem o mod, abriu no nosso teste. Nele o Dodo pode faltar, e não testamos saves adiantados. Guarde uma cópia dos seus antes de salvar por cima.
 
-O modo **residente**, padrão numa instalação nova, carrega os modelos de Brasília na tela preta ao começar um jogo e configura 512 MiB de streaming. O modo **normal** carrega os modelos conforme a câmera se move e configura 200 MiB. Para trocar de modo, rode `INSTALAR.bat` de novo e informe a mesma pasta da cópia. Pela linha de comando, use `--streaming residente` ou `--streaming normal`.
+### Desinstalar
 
-### Versões do jogo
+1. Apague `modloader\Brasilia`.
+2. Na pasta do jogo, apague `fastman92limitAdjuster_GTASA.ini` e renomeie `fastman92limitAdjuster_GTASA.ini.antes-de-brasilia` para o nome dele. Sem isso, o radar e o trânsito de San Andreas ficam errados.
 
-| Versão | Situação |
+### Outros mods
+
+| Mod | Situação |
 |---|---|
-| Steam (`gta-sa.exe`) | testada |
-| 1.0 e outras (`gta_sa.exe`) | instalador não testado; o mapa funcionou numa 1.0 com mods |
-| Já modificada | não testada; prefira um jogo limpo |
+| SilentPatch, Essentials Pack, MixSets, modo janela | testados juntos |
+| Open Limit Adjuster | não funciona: derruba o jogo junto com o fastman92. O Brasília avisa |
+| Mods que trocam o radar inteiro, as rotas ou o tamanho do mapa | devem conflitar; não testados |
 
-O instalador confere os arquivos antes de copiar e para se não forem os esperados. Se funcionar ou falhar numa versão não testada, [conte numa issue](https://github.com/MatheusSaleh/brasilia-gta-sa/issues).
+Se funcionar ou falhar com outro mod, [conte numa issue](https://github.com/MatheusSaleh/brasilia-gta-sa/issues) e anexe `modloader\Brasilia\Brasilia.log`.
+
+### E a versão que substitui San Andreas?
+
+Até a 0.2.0 o mod trocava o mapa inteiro e tinha um `INSTALAR.bat`, que também aceita a versão da Steam. Ela continua em [Releases](https://github.com/MatheusSaleh/brasilia-gta-sa/releases/tag/v0.2.0), mas não recebe novidades.
 
 ## O que ainda falta
 
-- Verificar se o carregamento do mapa ainda permite colisões antes de o objeto aparecer.
+- Não há missões, hospital, delegacia nem ponto de salvamento em Brasília. Quem morre lá volta em Los Santos.
+- Só a primeira missão de San Andreas foi testada com a ilha.
 - Com o zoom do rifle ou da câmera fotográfica, os carros parados distantes somem enquanto o zoom durar.
-- Não há missões nem ponto de salvamento.
-- Falta testar as pontes de carro, o lago, as bordas do mapa, a volta depois de morrer ou ser preso e sessões longas.
+- Falta testar sessões longas e saves adiantados.
 
 O objetivo é trazer tudo do Supremo Motorista com cara de GTA San Andreas. Acompanhe pelo [roteiro](https://github.com/MatheusSaleh/brasilia-gta-sa/issues/21).
 
@@ -52,4 +66,4 @@ Testes, correções e ideias são bem-vindos. O [CONTRIBUTING.md](CONTRIBUTING.m
 
 Código sob a [licença MIT](LICENSE). A cidade vem do [Supremo Motorista](https://github.com/MatheusSaleh/supremo-motorista), de Matheus Saleh; origem e licenças dos dados estão em [CREDITS.md](CREDITS.md).
 
-Projeto de fã, gratuito e sem ligação com a Rockstar Games ou a Take-Two Interactive. Este repositório não contém arquivos do GTA. Não distribua a cópia instalada: ela contém arquivos da Rockstar.
+Projeto de fã, gratuito e sem ligação com a Rockstar Games ou a Take-Two Interactive. Este repositório não contém arquivos do GTA. Não distribua a pasta `modloader\Brasilia` depois de abrir o jogo: o mod terá montado nela partes de arquivos da Rockstar.

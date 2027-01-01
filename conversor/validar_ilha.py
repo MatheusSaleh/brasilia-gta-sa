@@ -31,6 +31,7 @@ def rotas(blocos):
 def main():
     B = img(D + '/models/ilha.img'); G = img(D + '/models/gta3.img'); falta = [n for n in [f'nodes{a}.dat' for a in range(NA * NA)] + [f'radar{i:02d}.txd' for i in range(NR * NR)] if n not in B[1]]
     if falta: erros['rotas ou radar ausentes'] += falta
+    pos = list(B[1].items()); erros['índice do ilha.img fora da ordem do disco'] += [n for (_, (o, t)), (n, (p, _)) in zip(pos, pos[1:]) if o + t != p]
     if sobra := [n for n in G[1] if ROTA_OU_RADAR.fullmatch(n)]: erros['rotas ou radar antigos no gta3.img'] += sobra
     carros, peds = rotas({a: pega(B, f'nodes{a}.dat') for a in range(NA * NA) if f'nodes{a}.dat' in B[1]})
     ids = collections.Counter(); nome = {}; ipls = []; da_ilha = set()

@@ -87,7 +87,16 @@ class Img(unittest.TestCase):
                 q = {ilha.nome_de(x): U('<IH', x) for x in ilha.indice(f)}
                 def le(n): f.seek(q[n][0] * 2048); return f.read(q[n][1] * 2048).rstrip(b'\0')
                 self.assertEqual(len(q), 203); self.assertEqual(le('um.dff'), b'1' * 3000); self.assertEqual(le('dois.txd'), b'novo'); self.assertEqual(le('nodes7.dat'), ilha.BLOCO_VAZIO.rstrip(b'\0')); self.assertEqual(le('fim.dat'), b'fim')
-            self.assertLess(os.path.getsize(b), 2048 * 12)  # os 200 blocos vazios ocupam um setor só
+                pos = [U('<IH', x) for x in (f.seek(0), ilha.indice(f))[1]]
+            for (o, t), (p, _) in zip(pos, pos[1:]): self.assertEqual(o + t, p)  # o motor lê vizinhos do índice de uma vez
+            self.assertEqual(sum(pos[-1]) * 2048, os.path.getsize(b))
+
+    def test_vagos_vao_para_o_fim(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = d + '/a.img', d + '/b.img'
+            with open(a, 'wb') as f: f.write((b'VER2' + P('<I', 0)).ljust(2048, b'\0'))
+            ilha.junta_img(a, b, {}, [('x.txd', b'x'), ('vago.txd', b'?'), ('y.dff', b'y')]); ilha.junta_img(b, a, {}, [('z.dat', b'z')], ['vago.txd', 'outro.txd'])
+            with open(a, 'rb') as f: self.assertEqual([(ilha.nome_de(x), *U('<IH', x)) for x in ilha.indice(f)], [('x.txd', 1, 1), ('y.dff', 2, 1), ('z.dat', 3, 1), ('vago.txd', 4, 0), ('outro.txd', 4, 0)])
 
 
 if __name__ == '__main__': unittest.main()
