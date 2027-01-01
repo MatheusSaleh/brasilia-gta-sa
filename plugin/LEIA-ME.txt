@@ -9,10 +9,11 @@ leste. Há outro Dodo na pista de Brasília, para voltar.
 O QUE VOCÊ PRECISA
 
  - GTA San Andreas clássico de PC, versão 1.0 US (gta_sa.exe). A versão da
-   Steam precisa antes de um downgrade. A Definitive Edition não serve.
+   Steam precisa antes de um downgrade. A Definitive Edition não serve,
+   nem uma pasta com a 0.2.0 ou anterior deste mod (INSTALAR.bat).
  - Mod Loader 0.3.7 ou mais novo:
    https://github.com/thelink2012/modloader/releases
- - fastman92 limit adjuster 7.7 ou mais novo, com as DLLs que vêm com ele:
+ - fastman92 limit adjuster 6.5 ou mais novo, com as DLLs que vêm com ele:
    https://gtaforums.com/topic/733982-fastman92-limit-adjuster/
  - Um carregador de ASI (Silent's ASI Loader ou parecido).
 
@@ -20,8 +21,9 @@ O QUE VOCÊ PRECISA
 INSTALAR
 
  1. Extraia este ZIP na pasta do jogo. Tudo vai para modloader\Brasilia.
- 2. Abra o jogo. Na primeira vez, o mod pergunta se pode ajustar o
-    limit adjuster. Responda Sim: o jogo fecha.
+ 2. Abra o jogo. Se aparecer "INI file [...] will be generated", clique
+    em OK: é o limit adjuster criando o .ini dele. Depois o mod pergunta
+    se pode ajustá-lo. Responda Sim: o jogo fecha.
  3. Abra de novo e comece um jogo novo.
 
 Saves antigos podem não funcionar com o mapa maior. Guarde uma cópia deles
@@ -38,7 +40,7 @@ DESINSTALAR
 
 SE ALGO DER ERRADO
 
- - "O limit adjuster não abriu": falta o .asi, o .ini ou uma DLL dele
+ - "O limit adjuster não abriu": falta o .asi ou uma DLL dele
    (DllTricks.dll, MinHook.x86.dll, zlib1.dll) ao lado do gta_sa.exe.
  - O Open Limit Adjuster não funciona junto com o fastman92. Tire o
    III.VC.SA.LimitAdjuster.asi.

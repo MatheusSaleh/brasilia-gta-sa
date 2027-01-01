@@ -31,7 +31,9 @@ O compilador é o pacote `ziglang` do `requirements.txt`. Para testar no jogo, c
 
 Roda no `DllMain`, antes de o jogo ler o mapa, e segue `brasilia.dat`, que `modloader.py` gera a partir de `info.json` e `vagas.json`. A montagem leva cerca de 0,1 s e só se repete se o `gta3.img` ou os arquivos do mod mudarem (`montado.txt`). O registro fica em `Brasilia.log`.
 
-Antes de montar, ele confere o fastman92 limit adjuster. Se faltar alguma opção de `LIMITES`, pede permissão, guarda o `.ini` como `.antes-de-brasilia`, muda só essas linhas e fecha o jogo, porque o limit adjuster já leu o arquivo. Um limite maior que o nosso fica como está; os de `EXATOS` (tamanho do mundo) têm de ser iguais.
+Antes de montar, ele confere o fastman92 limit adjuster. Se faltar alguma opção de `LIMITES`, pede permissão, guarda o `.ini` como `.antes-de-brasilia`, muda só essas linhas e fecha o jogo, porque o limit adjuster já leu o arquivo. Um limite maior que o nosso fica como está; os de `EXATOS` (tamanho do mundo) têm de ser iguais. Os de `OPCIONAIS` podem faltar: a 6.5, que é a mais fácil de achar para baixar, não tem `Fix crashes on newer systems`. O ZIP dela também não traz o `.ini`; o próprio limit adjuster o cria ao abrir.
+
+Antes disso, ele olha o `gta.dat` do jogo. Se Brasília já estiver lá, a pasta é a conversão total ou uma cópia de `instalar_ilha.py`, e o plugin explica e fecha o jogo.
 
 A lógica de montagem existe duas vezes: em C no plugin e em Python em `instalar.py` e `instalar_ilha.py`. **Mude as duas juntas.** `validar_modloader.py` compara o resultado byte a byte.
 
