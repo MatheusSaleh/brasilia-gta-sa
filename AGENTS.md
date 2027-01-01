@@ -31,6 +31,7 @@ O autor decidiu em 31/12/2026 que Brasília deixa de substituir San Andreas e vi
 | [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | antes de mudar o conversor ou o instalador |
 | [docs/ILHA.md](docs/ILHA.md) | antes de mudar a versão em que Brasília é uma ilha |
 | [docs/MODLOADER.md](docs/MODLOADER.md) | antes de mudar o plugin, a pasta do Mod Loader ou o pacote |
+| [docs/PROJECT-EAGLE.md](docs/PROJECT-EAGLE.md) | antes de mudar a versão para o mapa do Project Eagle (`--eagle`) |
 | [docs/GTA-MOTOR.md](docs/GTA-MOTOR.md) | formatos, limites do motor e armadilhas já descobertas |
 | [docs/SUPREMO-NO-GTA.md](docs/SUPREMO-NO-GTA.md) | antes de criar missões ou regras de jogo |
 
@@ -54,6 +55,7 @@ Decisão do autor: o jogador é o CJ, e violência, polícia e dublagem seguem o
 | Geometria, colisão, posições | `converter.py`, `diagnostico.py`, `instalar.py`, `validar.py` e abra o jogo |
 | Ilha | `python -m unittest discover -s conversor`, `ilha.py`, `instalar_ilha.py`, `validar_ilha.py` e abra o jogo |
 | Plugin ou pacote | `ilha.py`, `modloader.py`, `validar_modloader.py`, `pacote.py` e instalação a partir do ZIP num jogo com espaço e acento no caminho |
+| Algo da ilha ou do plugin | também `ilha.py --eagle`, `modloader.py --eagle` e `validar_eagle.py --eagle <Project Eagle>` |
 | Início do jogo ou executável | `instalar.py --script` e abra o jogo |
 
 - `conversor/validar.py` confere estrutura e limites do motor. **Passar nele não prova que o jogo funciona.**

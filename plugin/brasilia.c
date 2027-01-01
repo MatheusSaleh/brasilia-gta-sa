@@ -3,9 +3,12 @@
  * O Mod Loader carrega este plugin ao abrir o jogo. Na primeira vez (ou se o mod ou o gta3.img mudarem) ele:
  *   1. confere a versão do jogo e o fastman92 limit adjuster e, com a permissão do jogador, acerta o .ini dele;
  *   2. monta texturas, carros parados distantes, rotas e radar de San Andreas dentro de models/ilha.img;
- *   3. grava water.dat, object.dat, ROADBLOX.DAT e três .ide inteiros na pasta do mod. O Mod Loader apaga do jogo as linhas
+ *   3. grava water.dat, object.dat, ROADBLOX.DAT (no Eagle, default.dat) e três .ide inteiros na pasta do mod. O Mod Loader apaga do jogo as linhas
  *      que faltarem no arquivo de um mod, por isso não dá para distribuir só as novas.
  * Em toda abertura, aplica na memória os remendos do executável, por assinatura.
+ *
+ * A versão para o Project Eagle (docs/PROJECT-EAGLE.md) usa este mesmo código: o mapa dele já vem num mundo de 48 km, com as rotas e o
+ * radar prontos e os modelos espalhados por vários IMGs. brasilia.dat diz em que mundo estamos ("mundo").
  *
  * Só escreve na própria pasta e, com permissão, no .ini do limit adjuster. O que fazer vem de brasilia.dat, gerado por
  * conversor/modloader.py. O resultado tem de ser igual ao de conversor/instalar_ilha.py: conversor/validar_modloader.py compara
@@ -99,7 +102,7 @@ static Entrada *acha(Img *i, const char *nome) {
 }
 static int tira(Img *i, const char *nome, Buf *b) {
     Entrada *e = acha(i, nome); memset(b, 0, sizeof *b); if (!e) return 0;
-    b->n = (size_t)e->tam * SETOR; b->p = pega(b->n); if (_fseeki64(i->f, (long long)e->pos * SETOR, SEEK_SET) || fread(b->p, 1, b->n, i->f) != b->n) falha("%s está incompleto no gta3.img", nome);
+    b->n = (size_t)e->tam * SETOR; b->p = pega(b->n); if (_fseeki64(i->f, (long long)e->pos * SETOR, SEEK_SET) || fread(b->p, 1, b->n, i->f) != b->n) falha("%s está incompleto no jogo", nome);
     return 1;
 }
 
@@ -187,6 +190,7 @@ typedef struct { double x, y, z, g, sobe, lado; int m, c1, c2; } Vaga;
 typedef struct { char *nome; double o[3]; Vaga *v; int n; } Grupo;
 static struct {
     Linhas l; char *versao; u32 base;                /* setores do ilha.img como distribuído: o que se monta vem depois */
+    int eagle; double furo[4]; int tem_furo;         /* furo: x0 y0 x1 y1 da ilha, a abrir no mar do jogo */
     char *(*tex)[2]; int ntex; struct { int id, vista; } *vis; int nvis;
     char **cai, **como; int ncai; char **agua; int nagua; struct { int id; char *nome; } *mod; int nmod; Grupo *g; int ng;
     struct { int exato, opcional; char *nome; long v; } *lim; int nlim;
@@ -202,6 +206,8 @@ static void instrucoes(void) {
         else if (E("textura", 3)) { char **t = *MAIS(D.tex, D.ntex); t[0] = c[1]; t[1] = c[2]; }
         else if (E("vista", 3)) { int k = D.nvis; MAIS(D.vis, D.nvis); D.vis[k].id = atoi(c[1]); D.vis[k].vista = atoi(c[2]); }
         else if (E("cai", 3)) { int k = D.ncai; *MAIS(D.cai, k) = c[1]; *MAIS(D.como, D.ncai) = c[2]; }
+        else if (E("mundo", 3)) D.eagle = !strcmp(c[1], "eagle");
+        else if (E("furo", 5)) { for (int k = 0; k < 4; k++) D.furo[k] = strtod(c[1 + k], 0); D.tem_furo = 1; }
         else if (E("agua", 2)) *MAIS(D.agua, D.nagua) = c[1];
         else if (E("carro", 3)) { int k = D.nmod; MAIS(D.mod, D.nmod); D.mod[k].id = atoi(c[1]); D.mod[k].nome = c[2]; }
         else if (E("grupo", 5)) { Grupo *g = MAIS(D.g, D.ng); memset(g, 0, sizeof *g); g->nome = c[1]; for (int k = 0; k < 3; k++) g->o[k] = strtod(c[2 + k], 0); }
@@ -213,7 +219,7 @@ static void instrucoes(void) {
 }
 
 /* --- peças do ilha.img ------------------------------------------------------------------------------------------------- */
-static Img sa, il; static u32 livre; static int postas; static Entrada *ultima;
+static Img il; static u32 livre; static int postas; static Entrada *ultima;
 static void encaixa(const char *nome, Buf *b) {
     Entrada *e = acha(&il, nome); u32 t = (u32)((b->n + SETOR - 1) / SETOR); if (!e) falha("não há lugar para %s no ilha.img", nome);
     if (ultima && e != ultima + 1) falha("%s fora de ordem no ilha.img", nome); ultima = e;  /* o motor lê de uma vez vizinhos do índice, supondo que estejam em sequência no disco */
@@ -221,16 +227,32 @@ static void encaixa(const char *nome, Buf *b) {
     poe(b, 0, (size_t)t * SETOR - b->n); if (fwrite(b->p, 1, b->n, il.f) != b->n) falha("não consegui gravar o mapa. O disco está cheio?");
     e->pos = livre; e->tam = (u16)t; livre += t; postas++; free(b->p); memset(b, 0, sizeof *b);
 }
+/* IMGs do jogo, na ordem de procura: o gta3.img e, no Project Eagle, que o deixa vazio, os do default.dat e do gta.dat */
+#define FONTES 128
+static Img fonte[FONTES]; static char *nome_fonte[FONTES]; static int nfontes;
+static void acha_fontes(void) {
+    static Buf b[2]; static const char *const lista[] = {"data/default.dat", "data/gta.dat"}; nome_fonte[nfontes++] = "models/gta3.img";
+    for (int k = 0; D.eagle && k < 2; k++) {
+        b[k] = le(jogo, lista[k]); Linhas l = linhas(&b[k]);
+        for (int i = 0; i < l.n; i++) {
+            char *p = l.l[i], *f; if (_strnicmp(p, "IMG ", 4)) continue;
+            p += 4; while (isspace((u8)*p)) p++; f = p + strlen(p); while (f > p && isspace((u8)f[-1])) *--f = 0;
+            wchar_t c[MAX_PATH]; caminho(c, jogo, p); if (GetFileAttributesW(c) == INVALID_FILE_ATTRIBUTES) continue;
+            if (nfontes == FONTES) falha("o gta.dat tem IMGs demais"); nome_fonte[nfontes++] = p;
+        }
+    }
+}
+static int do_jogo(const char *nome, Buf *b) { for (int i = 0; i < nfontes; i++) if (tira(&fonte[i], nome, b)) return 1; return 0; }
 static void texturas(void) {  /* bsbgta.txd: texturas do próprio jogo que os prédios usam */
     Buf s = {0}; int n = 0; char *feito = pega(D.ntex);
     for (int i = 0; i < D.ntex; i++) {
         if (feito[i]) continue;
         char arq[40], nome[33]; Buf b; Bloco t; int k = 0; snprintf(arq, sizeof arq, "%s.txd", D.tex[i][0]);
-        if (tira(&sa, arq, &b)) while (textura_do_txd(&b, &k, nome, &t)) for (int j = i; j < D.ntex; j++) if (!feito[j] && !strcmp(D.tex[j][0], D.tex[i][0]) && !strcmp(D.tex[j][1], nome)) { textura(&s, &b, t, nome); feito[j] = 1; n++; }
+        if (do_jogo(arq, &b)) while (textura_do_txd(&b, &k, nome, &t)) for (int j = i; j < D.ntex; j++) if (!feito[j] && !strcmp(D.tex[j][0], D.tex[i][0]) && !strcmp(D.tex[j][1], nome)) { textura(&s, &b, t, nome); feito[j] = 1; n++; }
         for (int j = i; j < D.ntex; j++) if (!feito[j] && !strcmp(D.tex[j][0], D.tex[i][0])) { anota("aviso: falta a textura %s em %s", D.tex[j][1], arq); feito[j] = 1; }
         free(b.p);
     }
-    if (!n) falha("o gta3.img não tem as texturas do jogo original"); s = txd(&s, n); encaixa("bsbgta.txd", &s); free(feito);
+    if (!n) falha(D.eagle ? "os IMGs do Project Eagle não têm as texturas esperadas" : "o gta3.img não tem as texturas do jogo original"); s = txd(&s, n); encaixa("bsbgta.txd", &s); free(feito);
 }
 
 /* carros parados vistos de longe: o chassis_vlo de cada veículo, já na posição, com cor e luz nos vértices */
@@ -345,8 +367,8 @@ static void carros(void) {
     }
     Buf *fontes = pega((D.nmod + 1) * sizeof *fontes); fontes[0] = le(jogo, "models/generic/vehicle.txd"); char **usa = 0; int nusa = 0, n = 0;
     for (int k = 0; k < D.nmod; k++) {
-        char arq[40]; snprintf(arq, sizeof arq, "%s.dff", D.mod[k].nome); if (!tira(&sa, arq, &b) || !raio[k]) falha("veículo ausente no jogo: %s", D.mod[k].nome);
-        moldes[k] = molde(&b, raio[k]); free(b.p); snprintf(arq, sizeof arq, "%s.txd", D.mod[k].nome); tira(&sa, arq, &fontes[k + 1]);
+        char arq[40]; snprintf(arq, sizeof arq, "%s.dff", D.mod[k].nome); if (!do_jogo(arq, &b) || !raio[k]) falha("veículo ausente no jogo: %s", D.mod[k].nome);
+        moldes[k] = molde(&b, raio[k]); free(b.p); snprintf(arq, sizeof arq, "%s.txd", D.mod[k].nome); do_jogo(arq, &fontes[k + 1]);
         for (int j = 0; j < moldes[k].n; j++) if (*moldes[k].p[j].tex) *MAIS(usa, nusa) = moldes[k].p[j].tex;
     }
     qsort(usa, nusa, sizeof *usa, por_texto);
@@ -381,14 +403,41 @@ static Buf fla4(const Buf *d) {  /* nodesN.dat no formato do limit adjuster, que
 }
 static void rotas_e_radar(void) {
     char a[24], n[24]; Buf b, c;
-    for (int i = 0; i < 64; i++) { snprintf(a, sizeof a, "nodes%d.dat", i); if (!tira(&sa, a, &b)) falha("falta %s no gta3.img", a); c = fla4(&b); free(b.p); snprintf(n, sizeof n, "nodes%d.dat", bloco_novo(i)); encaixa(n, &c); }
-    for (int i = 0; i < 144; i++) { snprintf(a, sizeof a, "radar%02d.txd", i); if (!tira(&sa, a, &b)) falha("falta %s no gta3.img", a); snprintf(n, sizeof n, "radar%02d.txd", radar_novo(i)); encaixa(n, &b); }
+    for (int i = 0; i < 64; i++) { snprintf(a, sizeof a, "nodes%d.dat", i); if (!do_jogo(a, &b)) falha("falta %s no gta3.img", a); c = fla4(&b); free(b.p); snprintf(n, sizeof n, "nodes%d.dat", bloco_novo(i)); encaixa(n, &c); }
+    for (int i = 0; i < 144; i++) { snprintf(a, sizeof a, "radar%02d.txd", i); if (!do_jogo(a, &b)) falha("falta %s no gta3.img", a); snprintf(n, sizeof n, "radar%02d.txd", radar_novo(i)); encaixa(n, &b); }
 }
 
 /* --- arquivos de dados ------------------------------------------------------------------------------------------------- */
+static int fura(Buf *s, const char *l) {  /* tira o retângulo da ilha de uma placa de mar. Placas de outro formato ficam como estão */
+    double v[28], *f = D.furo; const char *p = l; char *q; int n = 0; while (n < 28) { v[n] = strtod(p, &q); if (q == p) return 0; p = q; n++; }
+    double x0 = v[0], y0 = v[1], x1 = v[7], y1 = v[15]; if (v[8] != y0 || v[14] != x0 || v[21] != x1 || v[22] != y1 || x0 >= x1 || y0 >= y1) return 0;
+    double a = x0 > f[0] ? x0 : f[0], b = y0 > f[1] ? y0 : f[1], c = x1 < f[2] ? x1 : f[2], d = y1 < f[3] ? y1 : f[3]; if (a >= c || b >= d) return 0;
+    for (int k = 2; k < 7; k++) if (v[7 + k] != v[k] || v[14 + k] != v[k] || v[21 + k] != v[k]) return 0;
+    double r[4][4] = {{x0, y0, x1, b}, {x0, d, x1, y1}, {x0, b, a, d}, {c, b, x1, d}}; char t[700];  /* ao sul, ao norte, a oeste e a leste do vão */
+    for (int i = 0; i < 4; i++) {
+        if (r[i][0] >= r[i][2] || r[i][1] >= r[i][3]) continue;
+        size_t k = 0; for (int j = 0; j < 4; j++) k += snprintf(t + k, sizeof t - k, "%.1f %.1f %.5f %.5f %.5f %.5f %.5f    ", r[i][j & 1 ? 2 : 0], r[i][j & 2 ? 3 : 1], v[2], v[3], v[4], v[5], v[6]);
+        snprintf(t + k, sizeof t - k, "%s", p + strspn(p, " \t")); linha(s, t);
+    }
+    return 1;
+}
 static void agua(void) {
     Buf b = le(jogo, "data/water.dat"), s = {0}; Linhas l = linhas(&b); while (l.n && !*l.l[l.n - 1]) l.n--;
-    for (int i = 0; i < l.n; i++) linha(&s, l.l[i]); for (int i = 0; i < D.nagua; i++) linha(&s, D.agua[i]); grava(pasta, "data/water.dat", &s); free(s.p); free(b.p);
+    for (int i = 0; i < l.n; i++) if (!D.tem_furo || !fura(&s, l.l[i])) linha(&s, l.l[i]);
+    for (int i = 0; i < D.nagua; i++) linha(&s, D.agua[i]); grava(pasta, "data/water.dat", &s); free(s.p); free(b.p);
+}
+/* O Project Eagle já tem blocos vazios de rota e de radar no lugar da ilha. Entre nomes repetidos vale o do primeiro IMG, então o nosso tem
+ * de vir antes dos dele: o default.dat é lido antes do gta.dat. E o Eagle desliga a parte do Mod Loader que acha IMGs dentro dos mods:
+ * aqui vai o caminho verdadeiro, a partir da pasta do jogo. */
+static void img_na_frente(void) {
+    size_t n = wcslen(jogo); char c[MAX_PATH * 3] = "IMG ", *p = c + 4; const wchar_t *q = pasta + n;
+#ifdef PROGRAMA
+    q = L"modloader\\Brasilia\\";  /* nos testes a pasta fica fora do jogo */
+#else
+    if (_wcsnicmp(pasta, jogo, n)) falha("a pasta do mod não está dentro da pasta do jogo");
+#endif
+    for (; *q; q++) { if (*q > 126 || *q <= ' ') falha("o caminho do mod tem espaço ou acento. Deixe a pasta com o nome Brasilia, direto em modloader"); *p++ = (char)*q; }
+    strcpy(p, "models\\ilha.img"); Buf b = le(jogo, "data/default.dat"), s = {0}; Linhas l = linhas(&b); linha(&s, c); for (int i = 0; i < l.n; i++) linha(&s, l.l[i]); grava(pasta, "data/default.dat", &s); free(s.p); free(b.p);
 }
 static void vistas(void) {  /* árvores e postes usados em Brasília aparecem até onde começa o desenho distante */
     static const char *const arq[] = {"vegepart.IDE", "dynamic.ide", "dynamic2.ide"}; int achadas = 0;
@@ -424,9 +473,11 @@ static void bloqueios(void) {  /* ruas que a polícia fecha: endereços dos nós
 
 /* --- montagem ---------------------------------------------------------------------------------------------------------- */
 static const char SELO[] = "montado.txt";
-static void selo(char *s, size_t n) {  /* muda se o gta3.img mudar ou se o ZIP for extraído de novo por cima */
-    static const char *const arq[] = {"models/ilha.img", "data/water.dat", "data/object.dat", "data/ROADBLOX.DAT", "data/maps/generic/vegepart.IDE", "data/maps/generic/dynamic.ide", "data/maps/generic/dynamic2.ide"};
-    size_t k = snprintf(s, n, "%s", D.versao);
+static void selo(char *s, size_t n) {  /* muda se um IMG do jogo mudar ou se o ZIP for extraído de novo por cima */
+    const char *const arq[] = {"models/ilha.img", "data/water.dat", "data/object.dat", D.eagle ? "data/default.dat" : "data/ROADBLOX.DAT", "data/maps/generic/vegepart.IDE", "data/maps/generic/dynamic.ide", "data/maps/generic/dynamic2.ide"};
+    size_t k = snprintf(s, n, "%s", D.versao); u32 outros = 2166136261u;
+    for (int i = 1; i < nfontes; i++) { WIN32_FILE_ATTRIBUTE_DATA a = {0}; wchar_t c[MAX_PATH]; caminho(c, jogo, nome_fonte[i]); GetFileAttributesExW(c, GetFileExInfoStandard, &a); outros = ((outros ^ a.nFileSizeLow) * 16777619u ^ a.ftLastWriteTime.dwLowDateTime) * 16777619u; }
+    if (nfontes > 1) k += snprintf(s + k, n - k, " %d.%lx", nfontes, (unsigned long)outros);
     for (int i = -1; i < 7 && k < n; i++) {
         WIN32_FILE_ATTRIBUTE_DATA a = {0}; wchar_t c[MAX_PATH]; const char *nome = i < 0 ? "models/gta3.img" : arq[i]; caminho(c, i < 0 ? jogo : pasta, nome); if (!GetFileAttributesExW(c, GetFileExInfoStandard, &a)) falha("não encontrei %s", nome);
         k += snprintf(s + k, n - k, " %lx.%lx%08lx", a.nFileSizeLow, a.ftLastWriteTime.dwHighDateTime, a.ftLastWriteTime.dwLowDateTime);
@@ -435,10 +486,12 @@ static void selo(char *s, size_t n) {  /* muda se o gta3.img mudar ou se o ZIP f
 static void monta(void) {
     char quer[500], tem[500] = {0}; selo(quer, sizeof quer); FILE *f = abre(pasta, SELO, L"rb"); if (f) { fread(tem, 1, sizeof tem - 1, f); fclose(f); if (!strcmp(quer, tem)) { anota("mapa já montado"); return; } }
     wchar_t c[MAX_PATH]; caminho(c, pasta, SELO); DeleteFileW(c); DWORD t = GetTickCount();
-    sa = abre_img(jogo, "models/gta3.img", L"rb"); il = abre_img(pasta, "models/ilha.img", L"r+b"); livre = D.base; if (_fseeki64(il.f, (long long)livre * SETOR, SEEK_SET)) falha("ilha.img incompleto"); ultima = 0;
-    texturas(); carros(); rotas_e_radar(); if (ultima != il.e + il.n - 1) falha("sobraram lugares vagos no ilha.img"); agua(); vistas(); objetos(); bloqueios();
+    for (int i = 0; i < nfontes; i++) fonte[i] = abre_img(jogo, nome_fonte[i], L"rb");
+    il = abre_img(pasta, "models/ilha.img", L"r+b"); livre = D.base; if (_fseeki64(il.f, (long long)livre * SETOR, SEEK_SET)) falha("ilha.img incompleto"); ultima = 0;
+    texturas(); carros(); if (!D.eagle) rotas_e_radar(); if (ultima != il.e + il.n - 1) falha("sobraram lugares vagos no ilha.img"); agua(); vistas(); objetos(); if (D.eagle) img_na_frente(); else bloqueios();
     if (fflush(il.f) || fseek(il.f, 8, SEEK_SET) || fwrite(il.e, sizeof *il.e, il.n, il.f) != il.n || fclose(il.f)) falha("não consegui gravar o mapa. O disco está cheio?");
-    fclose(sa.f); selo(quer, sizeof quer); Buf s = {(u8 *)quer, strlen(quer), 0}; grava(pasta, SELO, &s); anota("mapa montado: %d arquivos em %lu ms", postas, GetTickCount() - t);
+    for (int i = 0; i < nfontes; i++) fclose(fonte[i].f);
+    selo(quer, sizeof quer); Buf s = {(u8 *)quer, strlen(quer), 0}; grava(pasta, SELO, &s); anota("mapa montado: %d arquivos em %lu ms", postas, GetTickCount() - t);
 }
 
 #ifdef PROGRAMA
@@ -446,7 +499,7 @@ int main(int n, char **a) {  /* brasilia.exe PASTA_DO_MOD PASTA_DO_GTA: monta se
     if (n != 3) return 2;
     registro = stdout; MultiByteToWideChar(CP_ACP, 0, a[1], -1, pasta, MAX_PATH - 1); wcscat(pasta, L"\\"); MultiByteToWideChar(CP_ACP, 0, a[2], -1, jogo, MAX_PATH - 1); wcscat(jogo, L"\\");
     if (setjmp(saida)) { printf("ERRO: %s\n", motivo); return 1; }
-    instrucoes(); monta(); return 0;
+    instrucoes(); acha_fontes(); monta(); return 0;
 }
 #else
 /* --- jogo aberto ------------------------------------------------------------------------------------------------------- */
@@ -454,7 +507,8 @@ static const wchar_t TITULO[] = L"Brasília no GTA San Andreas";
 static void sai(void) { if (registro) fclose(registro); TerminateProcess(GetCurrentProcess(), 1); }  /* estamos dentro do DllMain: ExitProcess poderia travar */
 static void para(const wchar_t *t) { MessageBoxW(0, t, TITULO, MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST); sai(); }
 
-/* fastman92limitAdjuster_GTASA.ini: liga só o que a ilha precisa e deixa o resto como o jogador pôs. Devolve quantas opções mudam */
+/* fastman92limitAdjuster_GTASA.ini: liga só o que a ilha precisa e deixa o resto como o jogador pôs. Devolve quantas opções mudam, -1 se
+ * faltar uma e -2 se outro mapa já usa um mundo maior: encolhê-lo quebraria esse mapa */
 static int acerta_ini(Buf *b, Buf *s) {
     Linhas l = linhas(b); int muda = 0; int *onde = pega(D.nlim * sizeof *onde), *ativa = pega(D.nlim * sizeof *ativa); char **nova = pega(l.n * sizeof *nova);
     for (int k = 0; k < D.nlim; k++) onde[k] = -1;
@@ -465,6 +519,7 @@ static int acerta_ini(Buf *b, Buf *s) {
     for (int k = 0; k < D.nlim; k++) {
         if (onde[k] < 0) { anota("o limit adjuster não tem a opção %s%s", D.lim[k].nome, D.lim[k].opcional ? ", que é opcional" : ""); if (D.lim[k].opcional) continue; return -1; }
         char *v = strchr(l.l[onde[k]], '=') + 1, *f; long n = strtol(v, &f, 0); if (ativa[k] && (f == v ? !D.lim[k].exato : D.lim[k].exato ? n == D.lim[k].v : n >= D.lim[k].v)) continue;
+        if (ativa[k] && D.lim[k].exato && n > D.lim[k].v && strstr(D.lim[k].nome, "map size")) { anota("o mundo deste jogo já é maior que o nosso: \"%s\"", l.l[onde[k]]); return -2; }
         nova[onde[k]] = pega(100); snprintf(nova[onde[k]], 100, "%s = %ld", D.lim[k].nome, D.lim[k].v); anota("limit adjuster: \"%s\" passa a \"%s\"", l.l[onde[k]], nova[onde[k]]); muda++;
     }
     for (int i = 0; i < l.n; i++) linha(s, nova[i] ? nova[i] : l.l[i]);
@@ -474,22 +529,31 @@ static int acerta_ini(Buf *b, Buf *s) {
 static void outra_instalacao(void) {
     Buf b = le(jogo, "data/gta.dat"); _strlwr((char *)b.p); char *p = (char *)b.p;
     if (!strstr(p, "brasilia.img") && !strstr(p, "ilha.img")) return;
-    anota("o gta.dat do jogo já traz outra instalação de Brasília");
+    anota("o gta.dat do jogo já traz outra instalação de Brasília"); free(b.p);
     para(L"Esta pasta já tem outra instalação de Brasília, feita pelo INSTALAR.bat ou por uma cópia de testes, e esta versão não funciona por cima dela.\n\nUse um GTA San Andreas 1.0 com o mapa original.\n\nPara voltar a jogar a versão antiga aqui, tire a pasta do mod de dentro de modloader.");
 }
+/* As duas versões do mod não se trocam: a normal cairia em cima dos estados do Project Eagle e encolheria o mundo dele */
+static void mundo_certo(void) {
+    Buf b = le(jogo, "data/gta.dat"); _strlwr((char *)b.p); int tem = strstr((char *)b.p, "s&s\\cdimages\\") != 0; free(b.p); if (tem == D.eagle) return;
+    anota(tem ? "o jogo tem o Project Eagle, e esta é a versão normal do mod" : "esta é a versão para o Project Eagle, e o jogo não o tem");
+    para(tem ? L"Este jogo tem o Project Eagle, e esta versão de Brasília é para o San Andreas normal. Nada foi mudado.\n\nUse o ZIP \"para Project Eagle\", da mesma página de downloads.\n\nPara jogar sem Brasília, tire a pasta do mod de dentro de modloader."
+             : L"Esta versão de Brasília é para o Project Eagle, e não o encontrei neste jogo.\n\nPara o San Andreas normal, use o outro ZIP, da mesma página de downloads.");
+}
 static void limites(void) {
-    static const char INI[] = "fastman92limitAdjuster_GTASA.ini", COPIA[] = "fastman92limitAdjuster_GTASA.ini.antes-de-brasilia"; wchar_t de[MAX_PATH], para_[MAX_PATH], t[600];
+    static const char INI[] = "fastman92limitAdjuster_GTASA.ini", ANTES[] = "fastman92limitAdjuster_GTASA.ini.antes-de-brasilia"; char COPIA[80]; wchar_t de[MAX_PATH], para_[MAX_PATH], t[600];
     if (!GetModuleHandleW(L"$fastman92limitAdjuster.asi") && !GetModuleHandleW(L"$fastman92limitAdjuster")) {
         anota("limit adjuster ausente");
         para(L"Brasília precisa do fastman92 limit adjuster, e ele não abriu.\n\nPonha na pasta do jogo, ao lado do gta_sa.exe:\n  $fastman92limitAdjuster.asi\n  as DLLs que vêm com ele\n\nPara jogar sem Brasília, tire a pasta do mod de dentro de modloader.");
     }
     caminho(de, jogo, INI); if (GetFileAttributesW(de) == INVALID_FILE_ATTRIBUTES) para(L"Falta o arquivo fastman92limitAdjuster_GTASA.ini na pasta do jogo. O fastman92 limit adjuster deveria tê-lo criado. Veja se a pasta do jogo aceita gravação.");
     Buf b = le(jogo, INI), s = {0}; int n = acerta_ini(&b, &s);
-    if (n < 0) para(L"Esta versão do fastman92 limit adjuster não tem todas as opções de que Brasília precisa. Use a 6.5 ou uma mais nova.");
+    if (n == -1) para(L"Esta versão do fastman92 limit adjuster não tem todas as opções de que Brasília precisa. Use a 6.5 ou uma mais nova.");
+    if (n == -2) para(L"Outro mapa instalado neste jogo usa um mundo maior que o de Brasília. Diminuí-lo quebraria esse mapa, então nada foi mudado.\n\nPara jogar sem Brasília, tire a pasta do mod de dentro de modloader.");
     if (!n) return;
+    for (int i = 1; i < 100; i++) { snprintf(COPIA, sizeof COPIA, i > 1 ? "%s-%d" : "%s", ANTES, i); caminho(para_, jogo, COPIA); if (GetFileAttributesW(para_) == INVALID_FILE_ATTRIBUTES) break; }  /* uma cópia antiga pode ser de outro .ini */
     swprintf(t, 600, L"Para caber no mapa, Brasília precisa mudar %d opções do fastman92 limit adjuster.\n\nO arquivo de agora fica guardado como\n%hs\n\nPosso mudar? O jogo vai fechar; depois é só abrir de novo.", n, COPIA);
     if (MessageBoxW(0, t, TITULO, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND | MB_TOPMOST) != IDYES) { anota("o jogador não quis mudar o limit adjuster"); para(L"Nada foi mudado. Sem essas opções o jogo não abre com Brasília.\n\nPara jogar sem ela, tire a pasta do mod de dentro de modloader."); }
-    caminho(para_, jogo, COPIA); if (!CopyFileW(de, para_, TRUE) && GetLastError() != ERROR_FILE_EXISTS) sem_permissao(COPIA);
+    if (!CopyFileW(de, para_, TRUE)) sem_permissao(COPIA);
     grava(jogo, INI, &s); anota("limit adjuster acertado: abrir o jogo de novo"); sai();
 }
 
@@ -547,6 +611,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD razao, LPVOID x) {
     GetModuleFileNameW(h, pasta, MAX_PATH); wchar_t *p = wcsrchr(pasta, '\\'); if (p) p[1] = 0; GetModuleFileNameW(0, jogo, MAX_PATH); p = wcsrchr(jogo, '\\'); if (p) p[1] = 0;
     if (setjmp(saida)) { anota("ERRO: %s", motivo); wchar_t m[400], t[700]; MultiByteToWideChar(CP_UTF8, 0, motivo, -1, m, 400); swprintf(t, 700, L"Não consegui preparar Brasília: %ls.\n\nPara jogar sem ela, tire a pasta do mod de dentro de modloader. Se o problema continuar, abra uma issue no GitHub com o arquivo Brasilia.log.", m); para(t); }
     registro = abre(pasta, "Brasilia.log", L"w"); if (!registro) sem_permissao("Brasilia.log"); instrucoes(); anota("Brasília %s", D.versao);
-    outra_instalacao(); limites(); monta(); remendos(); espera_a_janela(); return TRUE;
+    outra_instalacao(); mundo_certo(); limites(); acha_fontes(); monta(); remendos(); espera_a_janela(); return TRUE;
 }
 #endif
