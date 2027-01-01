@@ -36,6 +36,7 @@ DESINSTALAR
  2. Na pasta do jogo, apague fastman92limitAdjuster_GTASA.ini e tire o
     ".antes-de-brasilia" do nome da cópia guardada. Sem isso, o radar e o
     trânsito de San Andreas ficam errados.
+    Se houver cópias com número no fim (-2, -3), use a de número maior.
 
 
 SE ALGO DER ERRADO
