@@ -81,4 +81,5 @@ Bloco vazio: cabeçalho com zeros e `EOF\0`. Um bloco com nós e sem ligações 
 - Hospital, delegacia e ponto de salvamento em Brasília. Hoje quem morre lá volta em Los Santos.
 - Céu de Brasília: é o de San Andreas.
 - Textura da costa, repetitiva de perto.
+- Visão geral do mapa do menu (tecla Z): mostra só San Andreas e põe o marcador do jogador no lugar errado. O mapa normal, com zoom, mostra a ilha.
 - Missões do Supremo Motorista ([SUPREMO-NO-GTA.md](SUPREMO-NO-GTA.md)): o plano supõe o `main.scm` vazio da conversão e precisa ser revisto.
