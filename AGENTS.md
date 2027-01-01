@@ -76,13 +76,15 @@ Diga no PR o que você viu no jogo e o que não testou.
 
 Então `gta = (−z, −x, y)`. O Congresso fica em `x=900, y=0`, a Rodoviária em `x=−960, y=0` e o CJ começa em `x=620, y=30`.
 
-## Estado atual (versão 0.3.0)
+## Estado atual (versão 0.3.1)
 
 **Cidade, testada na versão da Steam com a conversão total:** cidade com colisão, radar, trânsito, pedestres, dia e noite, dirigir, câmera e clique do mouse. As árvores são as do próprio GTA, e os ipês têm modelo próprio ([arvores.py](conversor/arvores.py)). Postes, semáforos, placas, paradas e bancas são objetos: os postes iluminam a rua, os carros obedecem aos semáforos e o que cai ao ser atingido soma dano ao patrimônio numa variável do script ([mobiliario.py](conversor/mobiliario.py)). Prédios, ruas e luz seguem o padrão do GTA na cidade toda, em três níveis de detalhe ([area.py](conversor/area.py)). Os carros parados são do jogo e dá para levá-los; ao longe, um modelo parado montado na instalação ocupa o lugar deles ([carros.py](conversor/carros.py)).
 
 **Defeitos medidos:** nenhum em aberto no `diagnostico.py`. A pista sul do Eixo ainda tem 31% de inclinação em x≈975, a oeste da praça. Os quatro viadutos do Eixão passaram no teste automatizado da Steam nos dois sentidos.
 
 **Ilha, testada na 1.0 US com limit adjuster 7.7 e, pelo Mod Loader, também 6.5:** jogo novo, voo de Los Santos a Brasília com toque na pista, trânsito, polícia, estacionamentos, queda de postes e placas, salvar e recarregar em Brasília. A primeira missão de San Andreas foi concluída no protótipo, com o mesmo mapa e o mesmo script. **Pelo Mod Loader (0.3.7 e 0.3.10):** instalar pelo ZIP, ajustar o limit adjuster, jogo novo, salvar e recarregar, abrir um save do começo do jogo feito sem o mod, desinstalar, e uso com SilentPatch, Essentials Pack e MixSets. Não testado: outras missões, sessões longas, outros mods. O que falta está em [docs/ILHA.md](docs/ILHA.md).
+
+**Project Eagle 1.3:** versão própria, em outro lugar do mapa e com ZIP próprio. O que foi testado e o que falta está em [docs/PROJECT-EAGLE.md](docs/PROJECT-EAGLE.md).
 
 **Não existe ainda:** missões, ponto de salvamento, interiores além dos saguões térreos.
 

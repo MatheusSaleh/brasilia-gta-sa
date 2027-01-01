@@ -86,4 +86,4 @@ Para repetir os trajetos automáticos, acrescente `volta` ao comando de instala�
 
 ## Publicar uma versão
 
-Atualize `VERSAO`, gere o mapa, rode `ilha.py`, `validar_modloader.py` e `pacote.py`, instale a partir do ZIP num jogo limpo e anexe o ZIP de `build/` a uma nova Release.
+Atualize `VERSAO`, gere o mapa, rode `ilha.py`, `validar_modloader.py` e `pacote.py`, instale a partir do ZIP num jogo limpo e anexe o ZIP de `build/` a uma nova Release. Faça o mesmo com `--eagle` e `validar_eagle.py`, para o ZIP do [Project Eagle](docs/PROJECT-EAGLE.md).
