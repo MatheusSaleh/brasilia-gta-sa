@@ -129,7 +129,7 @@ O objetivo é trazer tudo do Supremo Motorista com cara de GTA San Andreas. Acom
 
 Esta parte é para quem faz mods ou programa. Ela resume o que aprendemos; os detalhes, com endereços do executável e formatos byte a byte, estão em [`docs/`](docs). As fotos de antes e depois são do desenvolvimento, de versões anteriores à ilha.
 
-Para estudar com calma, há o [guia técnico em PDF](docs/guia-tecnico.pdf): 69 páginas com mapas mentais, diagramas, exercícios e um capítulo sobre como explicar o projeto a quem não é da área.
+Para estudar com calma, há o [artigo técnico em PDF](docs/guia-tecnico.pdf), no formato da ABNT: 69 páginas com referências, mapas mentais, diagramas, exercícios e um roteiro para explicar o projeto a quem não é da área.
 
 ### 1. Visão geral
 
@@ -457,7 +457,7 @@ Depois, `19000, meupiso, meumapa, 299, 0` na seção `objs` de um IDE e a posiç
 | [`conversor/`](conversor) | conversão, ilha, pacote, validadores e instaladores de teste. O papel de cada arquivo está no [CONTRIBUTING.md](CONTRIBUTING.md#onde-fica-cada-parte) |
 | [`modelos/`](modelos) | os 20 monumentos e o código que os gera |
 | [`plugin/`](plugin) | `Brasilia.asi` e os textos que vão no ZIP |
-| [`docs/guia-tecnico.pdf`](docs/guia-tecnico.pdf) | o projeto inteiro explicado do zero, para estudo |
+| [`docs/guia-tecnico.pdf`](docs/guia-tecnico.pdf) | artigo que explica o projeto inteiro, para estudo |
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | o conversor e o instalador por dentro |
 | [`docs/GTA-MOTOR.md`](docs/GTA-MOTOR.md) | formatos, limites e armadilhas do motor |
 | [`docs/ILHA.md`](docs/ILHA.md) | o mundo de 24 km e o formato FLA4 |
